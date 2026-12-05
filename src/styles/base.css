@@ -422,7 +422,9 @@ body::before {
 .section-padding.profile-page,
 .section-padding.checkout-page,
 .section-padding.auth-page,
-.section-padding.product-detail-page {
+.section-padding.product-detail-page,
+.section-padding.admin-page,
+.section-padding.not-found-page {
   padding-top: 7.5rem;
 }
 

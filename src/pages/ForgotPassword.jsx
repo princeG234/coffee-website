@@ -57,9 +57,13 @@ const ForgotPassword = () => {
         setInfo(
           "We've sent a 6-digit OTP to " + email.trim() + ". Please check your inbox and enter the code below."
         );
-      } else {
+      } else if (data.demoOtp) {
         setInfo(
           "Your 6-digit verification OTP has been generated! Use the code below to reset your password."
+        );
+      } else {
+        setInfo(
+          "A 6-digit verification code has been dispatched. Please enter the OTP to reset your password."
         );
       }
       setStep(2);

@@ -35,6 +35,8 @@ const DELIVERY_OPTIONS = [
 
 const COUPONS = {
   SAVE10: { discount: 0.1, label: "10% off on your order" },
+  SAVE20: { discount: 0.2, label: "20% off on your order" },
+  FLAT50: { discount: 50, label: "₹50 flat off" },
   BLISS50: { discount: 50, label: "₹50 flat off" },
   FREESHIP: { discount: "freeship", label: "Free delivery" },
 };
@@ -80,9 +82,13 @@ const Checkout = () => {
   const [couponAppliedMsg, setCouponAppliedMsg] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [upiId, setUpiId] = useState("");
+  const [upiMode, setUpiMode] = useState("qr");
+  const [upiUtr, setUpiUtr] = useState("");
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [card, setCard] = useState({ number: "", expiry: "", cvv: "", name: "" });
   const [bankName, setBankName] = useState("");
   const [walletName, setWalletName] = useState("");
+  const [paymentErrors, setPaymentErrors] = useState({});
   const [notes, setNotes] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -127,8 +133,13 @@ const Checkout = () => {
 
   const validatePayment = () => {
     const errs = {};
-    if (paymentMethod === "upi" && !/^[\w.]{2,}@[a-zA-Z]{2,}$/.test(upiId.trim())) errs.upi = "Enter a valid UPI ID (e.g. name@upi)";
+    if (paymentMethod === "upi") {
+      if (upiMode === "id" && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upiId.trim())) {
+        errs.upi = "Enter a valid UPI ID (e.g. name@upi)";
+      }
+    }
     if (paymentMethod === "card") {
+      if (!card.name.trim()) errs.cardName = "Name on card is required";
       if (!/^\d{16}$/.test(card.number.replace(/\s/g, ""))) errs.cardNumber = "Enter a valid 16-digit card number";
       if (!/^\d{2}\/\d{2}$/.test(card.expiry.trim())) errs.cardExpiry = "Use MM/YY";
       if (!/^\d{3}$/.test(card.cvv.trim())) errs.cardCvv = "3-digit CVV";
@@ -174,9 +185,11 @@ const Checkout = () => {
 
     const payErrs = validatePayment();
     if (Object.keys(payErrs).length > 0) {
+      setPaymentErrors(payErrs);
       setSubmitError("Please complete the payment details.");
       return;
     }
+    setPaymentErrors({});
 
     if (!agreed) {
       setSubmitError("Please agree to the terms & conditions.");
@@ -208,7 +221,11 @@ const Checkout = () => {
           method: paymentMethod,
           details:
             paymentMethod === "upi"
-              ? upiId
+              ? {
+                  mode: upiMode === "qr" ? "QR Scan & Pay" : "UPI Collect",
+                  upiId: upiMode === "id" ? upiId : "brewbliss@upi",
+                  utr: upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`,
+                }
               : paymentMethod === "card"
               ? { last4: card.number.replace(/\s/g, "").slice(-4), name: card.name }
               : paymentMethod === "netbanking"
@@ -247,9 +264,9 @@ const Checkout = () => {
           id: data.data.orderId,
           orderId: data.data.orderId,
           items: items.map((i) => i.name),
-          total,
+          total: data.data.total ?? total,
           date: new Date().toLocaleDateString("en-IN"),
-          status: "Processing",
+          status: data.data.status || "confirmed",
         });
       }
 
@@ -457,7 +474,8 @@ const Checkout = () => {
               {couponAppliedMsg && <div className="coupon-message success">{couponAppliedMsg}</div>}
               <div className="coupon-hints">
                 <span>Try: SAVE10 (10% off)</span>
-                <span>BLISS50 (₹50 off)</span>
+                <span>SAVE20 (20% off)</span>
+                <span>BLISS50 / FLAT50 (₹50 off)</span>
                 <span>FREESHIP (free delivery)</span>
               </div>
             </div>
@@ -472,7 +490,11 @@ const Checkout = () => {
                     <button
                       key={m.id}
                       className={`payment-method ${paymentMethod === m.id ? "selected" : ""}`}
-                      onClick={() => setPaymentMethod(m.id)}
+                      onClick={() => {
+                        setPaymentMethod(m.id);
+                        setPaymentErrors({});
+                        setSubmitError("");
+                      }}
                     >
                       <Icon size={20} />
                       <span>{m.label}</span>
@@ -486,32 +508,211 @@ const Checkout = () => {
 
               {paymentMethod === "upi" && (
                 <div className="payment-details">
-                  <div className="checkout-field">
-                    <label>UPI ID</label>
-                    <input type="text" placeholder="yourname@upi" value={upiId} onChange={(e) => setUpiId(e.target.value)} />
+                  <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUpiMode("qr");
+                        setPaymentErrors((prev) => ({ ...prev, upi: "" }));
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid",
+                        borderColor: upiMode === "qr" ? "#b87333" : "#e5c9a8",
+                        background: upiMode === "qr" ? "rgba(184, 115, 51, 0.15)" : "#fff",
+                        fontWeight: upiMode === "qr" ? "700" : "500",
+                        color: "#3a2a25",
+                        cursor: "pointer",
+                        fontSize: "0.85rem",
+                      }}
+                    >
+                      📱 Scan & Pay QR Code
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUpiMode("id");
+                        setPaymentErrors((prev) => ({ ...prev, upi: "" }));
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid",
+                        borderColor: upiMode === "id" ? "#b87333" : "#e5c9a8",
+                        background: upiMode === "id" ? "rgba(184, 115, 51, 0.15)" : "#fff",
+                        fontWeight: upiMode === "id" ? "700" : "500",
+                        color: "#3a2a25",
+                        cursor: "pointer",
+                        fontSize: "0.85rem",
+                      }}
+                    >
+                      ✍️ Enter UPI ID
+                    </button>
                   </div>
-                  <p className="payment-note">You'll receive a collect request on your UPI app to complete the payment.</p>
+
+                  {upiMode === "qr" ? (
+                    <div style={{ background: "#faf5ee", border: "1px solid #ebd9c2", borderRadius: "12px", padding: "16px", textAlign: "center" }}>
+                      <p style={{ margin: "0 0 10px", fontSize: "0.9rem", color: "#5c4033", fontWeight: "600" }}>
+                        Scan using Google Pay, PhonePe, Paytm, or BHIM:
+                      </p>
+                      <div style={{ display: "inline-block", padding: "10px", background: "#ffffff", borderRadius: "10px", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=brewbliss@upi&pn=Brew%20Bliss%20Cafe&am=${total}&cu=INR&tn=BrewBlissOrder`)}&color=3a2a25&bgcolor=ffffff`}
+                          alt="Brew Bliss UPI QR Code"
+                          style={{ width: "160px", height: "160px", display: "block" }}
+                        />
+                      </div>
+                      <div style={{ margin: "10px 0 4px", fontSize: "1.1rem", fontWeight: "800", color: "#3a2a25" }}>
+                        Pay: {formatINRValue(total)}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", marginBottom: "12px" }}>
+                        <span style={{ fontSize: "0.85rem", color: "#785b46" }}>UPI ID: <strong>brewbliss@upi</strong></span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText("brewbliss@upi");
+                            setCopiedUpi(true);
+                            setTimeout(() => setCopiedUpi(false), 2000);
+                          }}
+                          style={{
+                            background: "#ebd9c2",
+                            border: "none",
+                            padding: "3px 8px",
+                            borderRadius: "4px",
+                            fontSize: "0.75rem",
+                            cursor: "pointer",
+                            color: "#3a2a25",
+                            fontWeight: "600",
+                          }}
+                        >
+                          {copiedUpi ? "Copied! ✓" : "Copy"}
+                        </button>
+                      </div>
+
+                      <div style={{ marginTop: "12px", textAlign: "left" }}>
+                        <label style={{ fontSize: "0.85rem", fontWeight: "600", color: "#3a2a25", display: "block", marginBottom: "4px" }}>
+                          UPI Reference / UTR Number (12 Digits)
+                        </label>
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <input
+                            type="text"
+                            placeholder="e.g. 423456789012"
+                            value={upiUtr}
+                            onChange={(e) => setUpiUtr(e.target.value)}
+                            maxLength={16}
+                            style={{ flex: 1, padding: "8px 12px", borderRadius: "6px", border: "1px solid #d4bda4", fontSize: "0.9rem" }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setUpiUtr(`TEST-${Math.floor(100000000000 + Math.random() * 900000000000)}`)}
+                            style={{
+                              background: "#b87333",
+                              color: "#fff",
+                              border: "none",
+                              padding: "8px 12px",
+                              borderRadius: "6px",
+                              fontSize: "0.8rem",
+                              fontWeight: "600",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            ⚡ Auto-Fill Test UTR
+                          </button>
+                        </div>
+                        <span style={{ fontSize: "0.75rem", color: "#8a6d55", display: "block", marginTop: "4px" }}>
+                          * For test/demo orders, click "Auto-Fill Test UTR" to verify instantly.
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className={`checkout-field ${paymentErrors.upi ? "error" : ""}`}>
+                        <label>Your UPI ID</label>
+                        <input
+                          type="text"
+                          placeholder="yourname@okaxis or yourname@paytm"
+                          value={upiId}
+                          onChange={(e) => {
+                            setUpiId(e.target.value);
+                            setPaymentErrors((prev) => ({ ...prev, upi: "" }));
+                          }}
+                          className={paymentErrors.upi ? "error" : ""}
+                        />
+                        {paymentErrors.upi && <span className="checkout-field-error">{paymentErrors.upi}</span>}
+                      </div>
+                      <p className="payment-note" style={{ marginTop: "6px" }}>
+                        You will receive a collect request for {formatINRValue(total)} on your UPI app.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
               {paymentMethod === "card" && (
                 <div className="payment-details">
-                  <div className="checkout-field">
+                  <div className={`checkout-field ${paymentErrors.cardName ? "error" : ""}`}>
                     <label>Name on Card</label>
-                    <input type="text" placeholder="Name as on card" value={card.name} onChange={(e) => setCard({ ...card, name: e.target.value })} />
+                    <input
+                      type="text"
+                      placeholder="Name as on card"
+                      value={card.name}
+                      onChange={(e) => {
+                        setCard({ ...card, name: e.target.value });
+                        setPaymentErrors((prev) => ({ ...prev, cardName: "" }));
+                      }}
+                      className={paymentErrors.cardName ? "error" : ""}
+                    />
+                    {paymentErrors.cardName && <span className="checkout-field-error">{paymentErrors.cardName}</span>}
                   </div>
-                  <div className="checkout-field">
+                  <div className={`checkout-field ${paymentErrors.cardNumber ? "error" : ""}`}>
                     <label>Card Number</label>
-                    <input type="text" placeholder="1234 5678 9012 3456" maxLength={19} value={card.number} onChange={(e) => setCard({ ...card, number: e.target.value })} />
+                    <input
+                      type="text"
+                      placeholder="1234 5678 9012 3456"
+                      maxLength={19}
+                      value={card.number}
+                      onChange={(e) => {
+                        setCard({ ...card, number: e.target.value });
+                        setPaymentErrors((prev) => ({ ...prev, cardNumber: "" }));
+                      }}
+                      className={paymentErrors.cardNumber ? "error" : ""}
+                    />
+                    {paymentErrors.cardNumber && <span className="checkout-field-error">{paymentErrors.cardNumber}</span>}
                   </div>
                   <div className="checkout-form-grid two-col">
-                    <div className="checkout-field">
+                    <div className={`checkout-field ${paymentErrors.cardExpiry ? "error" : ""}`}>
                       <label>Expiry (MM/YY)</label>
-                      <input type="text" placeholder="09/27" maxLength={5} value={card.expiry} onChange={(e) => setCard({ ...card, expiry: e.target.value })} />
+                      <input
+                        type="text"
+                        placeholder="09/27"
+                        maxLength={5}
+                        value={card.expiry}
+                        onChange={(e) => {
+                          setCard({ ...card, expiry: e.target.value });
+                          setPaymentErrors((prev) => ({ ...prev, cardExpiry: "" }));
+                        }}
+                        className={paymentErrors.cardExpiry ? "error" : ""}
+                      />
+                      {paymentErrors.cardExpiry && <span className="checkout-field-error">{paymentErrors.cardExpiry}</span>}
                     </div>
-                    <div className="checkout-field">
+                    <div className={`checkout-field ${paymentErrors.cardCvv ? "error" : ""}`}>
                       <label>CVV</label>
-                      <input type="password" placeholder="123" maxLength={3} value={card.cvv} onChange={(e) => setCard({ ...card, cvv: e.target.value })} />
+                      <input
+                        type="password"
+                        placeholder="123"
+                        maxLength={3}
+                        value={card.cvv}
+                        onChange={(e) => {
+                          setCard({ ...card, cvv: e.target.value });
+                          setPaymentErrors((prev) => ({ ...prev, cardCvv: "" }));
+                        }}
+                        className={paymentErrors.cardCvv ? "error" : ""}
+                      />
+                      {paymentErrors.cardCvv && <span className="checkout-field-error">{paymentErrors.cardCvv}</span>}
                     </div>
                   </div>
                   <p className="payment-note"><ShieldIcon size={14} /> Demo checkout only. Please do not enter real card details.</p>
@@ -520,9 +721,16 @@ const Checkout = () => {
 
               {paymentMethod === "netbanking" && (
                 <div className="payment-details">
-                  <div className="checkout-field">
+                  <div className={`checkout-field ${paymentErrors.bank ? "error" : ""}`}>
                     <label>Select Bank</label>
-                    <select value={bankName} onChange={(e) => setBankName(e.target.value)}>
+                    <select
+                      value={bankName}
+                      onChange={(e) => {
+                        setBankName(e.target.value);
+                        setPaymentErrors((prev) => ({ ...prev, bank: "" }));
+                      }}
+                      className={paymentErrors.bank ? "error" : ""}
+                    >
                       <option value="">-- Choose your bank --</option>
                       <option>State Bank of India</option>
                       <option>HDFC Bank</option>
@@ -531,21 +739,30 @@ const Checkout = () => {
                       <option>Kotak Mahindra Bank</option>
                       <option>Punjab National Bank</option>
                     </select>
+                    {paymentErrors.bank && <span className="checkout-field-error">{paymentErrors.bank}</span>}
                   </div>
                 </div>
               )}
 
               {paymentMethod === "wallet" && (
                 <div className="payment-details">
-                  <div className="checkout-field">
+                  <div className={`checkout-field ${paymentErrors.wallet ? "error" : ""}`}>
                     <label>Select Wallet</label>
-                    <select value={walletName} onChange={(e) => setWalletName(e.target.value)}>
+                    <select
+                      value={walletName}
+                      onChange={(e) => {
+                        setWalletName(e.target.value);
+                        setPaymentErrors((prev) => ({ ...prev, wallet: "" }));
+                      }}
+                      className={paymentErrors.wallet ? "error" : ""}
+                    >
                       <option value="">-- Choose your wallet --</option>
                       <option>Paytm Wallet</option>
                       <option>PhonePe Wallet</option>
                       <option>Amazon Pay</option>
                       <option>Google Pay Balance</option>
                     </select>
+                    {paymentErrors.wallet && <span className="checkout-field-error">{paymentErrors.wallet}</span>}
                   </div>
                 </div>
               )}

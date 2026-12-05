@@ -185,10 +185,10 @@ const Profile = () => {
   const customer = user;
 
   const getStatusClass = (status) => {
-    switch (status) {
-      case "Delivered": return "delivered";
-      case "Processing": return "processing";
-      case "Cancelled": return "cancelled";
+    switch (String(status || "").toLowerCase()) {
+      case "delivered": return "delivered";
+      case "processing": return "processing";
+      case "cancelled": return "cancelled";
       default: return "default";
     }
   };
@@ -207,12 +207,13 @@ const Profile = () => {
   ];
 
   const getStatusIndex = (status) => {
-    switch (status) {
-      case "Delivered": return 3;
-      case "Processing": return 1;
-      case "Placed": return 0;
-      case "On the Way": return 2;
-      case "Cancelled": return -1;
+    switch (String(status || "").toLowerCase()) {
+      case "delivered": return 3;
+      case "processing": return 1;
+      case "confirmed":
+      case "placed": return 0;
+      case "on the way": return 2;
+      case "cancelled": return -1;
       default: return 0;
     }
   };

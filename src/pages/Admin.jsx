@@ -22,6 +22,7 @@ const Admin = () => {
   const [inputKey, setInputKey] = useState("");
   const [keyError, setKeyError] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState("");
 
   const fetchOrders = async (key) => {
     try {
@@ -87,6 +88,38 @@ const Admin = () => {
     setAdminKey("");
     setIsUnlocked(false);
     setOrders([]);
+  };
+
+  const handleStatusChange = async (orderId, nextStatus) => {
+    if (!orderId) return;
+    setUpdatingOrderId(orderId);
+    setError("");
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Key": adminKey,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (res.status === 403) {
+        handleLock();
+        setError("Session expired or invalid Admin Secret Key.");
+        return;
+      }
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to update order status");
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.orderId === orderId ? { ...o, status: data.data.status } : o))
+      );
+    } catch (err) {
+      setError(err.message || "Could not update order status.");
+    } finally {
+      setUpdatingOrderId("");
+    }
   };
 
   const paymentLabel = (method) => {
@@ -203,19 +236,6 @@ const Admin = () => {
                 {verifying ? "Verifying..." : "Unlock Dashboard 🔓"}
               </button>
             </form>
-
-            <div
-              style={{
-                marginTop: "1.5rem",
-                padding: "0.75rem",
-                background: "rgba(0,0,0,0.02)",
-                borderRadius: "8px",
-                fontSize: "0.8rem",
-                color: "var(--text-muted, #8a7a72)",
-              }}
-            >
-              Dev Key: <code>brewbliss_secret_admin_2026</code>
-            </div>
           </div>
         ) : (
           <>
@@ -286,7 +306,7 @@ const Admin = () => {
 
         {/* Filters */}
         <div className="admin-filters">
-          {["all", "confirmed", "processing", "delivered", "cancelled"].map((f) => (
+          {["all", "confirmed", "processing", "on the way", "delivered", "cancelled"].map((f) => (
             <button
               key={f}
               className={`admin-filter ${filter === f ? "active" : ""}`}
@@ -332,18 +352,40 @@ const Admin = () => {
                       <ClockIcon size={13} /> {formatDate(order.createdAt)}
                     </span>
                   </div>
-                  <span className={`admin-order-status ${STATUS_CLASSES[order.status] || "default"}`}>
-                    {order.status}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+                    <span className={`admin-order-status ${STATUS_CLASSES[order.status] || "default"}`}>
+                      {order.status}
+                    </span>
+                    <select
+                      aria-label={`Order status for ${order.orderId}`}
+                      value={order.status || "confirmed"}
+                      disabled={updatingOrderId === order.orderId}
+                      onChange={(e) => handleStatusChange(order.orderId, e.target.value)}
+                      style={{
+                        padding: "0.3rem 0.6rem",
+                        borderRadius: "8px",
+                        border: "1px solid var(--border, #d1c1b1)",
+                        fontSize: "0.82rem",
+                        background: "#fff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <option value="confirmed">Confirmed</option>
+                      <option value="processing">Processing</option>
+                      <option value="on the way">On the Way</option>
+                      <option value="delivered">Delivered</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="admin-order-body">
                   <div className="admin-order-section">
                     <h5><UserIcon size={14} /> Customer</h5>
                     <p>
-                      <strong>{order.customer?.name}</strong>
+                      <strong>{order.customer?.name || "Guest Customer"}</strong>
                       <br />
-                      {order.customer?.phone}
+                      {order.customer?.phone || "—"}
                       {order.customer?.email && <><br />{order.customer.email}</>}
                     </p>
                   </div>
@@ -374,7 +416,11 @@ const Admin = () => {
                     {order.payment?.details && (
                       <span className="admin-payment-detail">
                         {typeof order.payment.details === "object"
-                          ? `•••• •••• •••• ${order.payment.details.last4 || ""}`
+                          ? order.payment.details.utr
+                            ? `UTR: ${order.payment.details.utr} (${order.payment.details.mode || "UPI"})`
+                            : order.payment.details.last4
+                            ? `•••• •••• •••• ${order.payment.details.last4}`
+                            : JSON.stringify(order.payment.details)
                           : order.payment.details}
                       </span>
                     )}

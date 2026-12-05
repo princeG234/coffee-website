@@ -4,9 +4,9 @@ import SectionHeader from "../components/SectionHeader";
 import { CAFE_INFO } from "../data/cafeInfo";
 
 const infoCards = [
-  { icon: LocationIcon, title: "Visit Us", lines: ["123 Coffee Street", "Brewville, BV 10001"] },
-  { icon: PhoneIcon, title: "Call Us", lines: ["(555) 123-4567"] },
-  { icon: EmailIcon, title: "Email Us", lines: ["hello@brewbliss.com"] },
+  { icon: LocationIcon, title: "Visit Us", lines: CAFE_INFO.addressLines },
+  { icon: PhoneIcon, title: "Call Us", lines: [CAFE_INFO.phone] },
+  { icon: EmailIcon, title: "Email Us", lines: [CAFE_INFO.email] },
   { icon: ClockIcon, title: "Working Hours", lines: CAFE_INFO.hours },
 ];
 
@@ -134,7 +134,7 @@ const Contact = () => {
           <div className="map-placeholder">
             <MapIcon size={48} />
             <p>Find us on Google Maps</p>
-            <small>123 Coffee Street, Brewville</small>
+            <small>{CAFE_INFO.addressLines.join(", ")}</small>
           </div>
         </div>
       </div>

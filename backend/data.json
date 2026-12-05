@@ -13,6 +13,13 @@
       "email": "test@example.com",
       "message": "Hello cafe",
       "createdAt": "2026-10-04T15:47:11.941Z"
+    },
+    {
+      "id": 1792421472020,
+      "name": "Test User",
+      "email": "test@brewbliss.com",
+      "message": "Testing system",
+      "createdAt": "2026-10-19T14:51:12.020Z"
     }
   ],
   "menuItems": [
@@ -457,7 +464,7 @@
       "id": 29,
       "name": "Carrot Cake Slice",
       "desc": "Spiced cake with cream cheese frosting",
-      "price": 5,
+      "price": 4.5,
       "emoji": "🥕",
       "category": "bakery",
       "image": "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=400&h=300&fit=crop",
@@ -474,7 +481,7 @@
       "id": 30,
       "name": "Red Velvet Cake",
       "desc": "Velvety red cake with cream cheese icing",
-      "price": 6,
+      "price": 5,
       "emoji": "🍰",
       "category": "bakery",
       "image": "https://images.unsplash.com/photo-1616541823729-00fe0aacd32c?w=400&h=300&fit=crop",
@@ -556,24 +563,52 @@
   ],
   "orders": [
     {
-      "id": 1785474549156,
+      "orderId": "BB-V6ZTJW",
+      "customer": {
+        "name": "Aman Kumar",
+        "phone": "9876543210",
+        "email": "aman@test.com"
+      },
+      "address": {
+        "house": "402",
+        "area": "MG Road",
+        "city": "Indore",
+        "state": "MP",
+        "pincode": "452001"
+      },
       "items": [
         {
-          "id": 2,
-          "name": "Espresso Macchiato",
-          "desc": "Espresso with a dollop of foam",
-          "price": 4,
+          "id": 1,
+          "name": "Classic Espresso",
+          "desc": "Double shot of our signature blend",
+          "price": 290.5,
           "emoji": "☕",
-          "category": "espresso",
-          "image": "https://images.unsplash.com/photo-1485808191679-5f86510681a2?w=400&h=300&fit=crop",
-          "quantity": 1
+          "image": "https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=400&h=300&fit=crop",
+          "quantity": 2,
+          "selectedIngredients": []
         }
       ],
-      "subtotal": 4,
-      "tax": 0.32,
-      "total": 4.32,
+      "payment": {
+        "method": "upi",
+        "details": {
+          "mode": "QR Scan & Pay",
+          "utr": "TEST-123456789012"
+        }
+      },
+      "delivery": {
+        "type": "standard"
+      },
+      "coupon": {
+        "code": "BLISS50"
+      },
+      "notes": "Extra hot please",
+      "subtotal": 581,
+      "deliveryFee": 40,
+      "discount": 50,
+      "gst": 46.48,
+      "total": 617.48,
       "status": "confirmed",
-      "createdAt": "2026-07-31T05:09:09.156Z"
+      "createdAt": "2026-10-19T14:51:25.451Z"
     }
   ]
 }

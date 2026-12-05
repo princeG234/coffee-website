@@ -1,7 +1,6 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const fs = require('fs');
 const nodemailer = require('nodemailer');
 
 // Load environment variables from backend/.env
@@ -13,6 +12,7 @@ try {
 
 const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
+const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -47,6 +47,15 @@ const contactLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
   message: { success: false, message: 'Too many messages sent. Please wait 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Admin Brute-Force Protection Limiter
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { success: false, message: 'Too many admin login attempts. Please wait 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -130,7 +139,7 @@ const sendOtpEmail = async (email, otpCode) => {
 // ===== OTP ROUTES =====
 
 // POST /api/auth/request-otp - Generate + send OTP to the given email
-app.post('/api/auth/request-otp', async (req, res) => {
+app.post('/api/auth/request-otp', otpLimiter, async (req, res) => {
   try {
     const { email } = req.body;
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -151,12 +160,15 @@ app.post('/api/auth/request-otp', async (req, res) => {
       return res.status(500).json({ success: false, message: 'Failed to send OTP email: ' + err.message });
     }
 
+    const isProd = process.env.NODE_ENV === 'production';
+    const shouldExposeDemoOtp = !smtpConfigured && !isProd;
+
     res.json({
       success: true,
       message: smtpConfigured
         ? 'Real OTP email dispatched to your inbox!'
-        : 'OTP generated. Please check screen or server console.',
-      demoOtp: otpCode,
+        : 'OTP generated. Please check server console or local logs.',
+      ...(shouldExposeDemoOtp ? { demoOtp: otpCode } : {}),
       isRealEmailSent: smtpConfigured,
     });
   } catch (error) {
@@ -165,7 +177,7 @@ app.post('/api/auth/request-otp', async (req, res) => {
 });
 
 // POST /api/auth/verify-otp - Verify the OTP for an email
-app.post('/api/auth/verify-otp', (req, res) => {
+app.post('/api/auth/verify-otp', otpLimiter, (req, res) => {
   try {
     const { email, otp } = req.body;
     if (!email || !otp) {
@@ -191,76 +203,13 @@ app.post('/api/auth/verify-otp', (req, res) => {
   }
 });
 
-// Path to data file
-const DATA_FILE = path.join(__dirname, 'data.json');
-
-// Initialize data file if it doesn't exist
-if (!fs.existsSync(DATA_FILE)) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify({
-    messages: [],
-    menuItems: [
-      { id: 1, name: "Classic Espresso", desc: "Double shot of our signature blend", price: 3.50, emoji: "☕", category: "espresso" },
-      { id: 2, name: "Espresso Macchiato", desc: "Espresso with a dollop of foam", price: 4.00, emoji: "☕", category: "espresso" },
-      { id: 3, name: "Espresso Con Panna", desc: "Espresso topped with whipped cream", price: 4.50, emoji: "☕", category: "espresso" },
-      { id: 4, name: "Cold Brew", desc: "24-hour steeped, ultra-smooth", price: 5.00, emoji: "🧊", category: "cold" },
-      { id: 5, name: "Nitro Cold Brew", desc: "Cold brew infused with nitrogen", price: 6.00, emoji: "🧊", category: "cold" },
-      { id: 6, name: "Cold Brew Latte", desc: "Cold brew with oat milk", price: 5.50, emoji: "🥛", category: "cold" },
-      { id: 7, name: "Caramel Macchiato", desc: "Vanilla and caramel layered latte", price: 6.00, emoji: "🍮", category: "specialty" },
-      { id: 8, name: "Mocha Delight", desc: "Rich chocolate and espresso", price: 6.50, emoji: "🍫", category: "specialty" },
-      { id: 9, name: "Lavender Latte", desc: "Floral notes with steamed milk", price: 6.50, emoji: "🌸", category: "specialty" },
-      { id: 10, name: "Cinnamon Roll", desc: "Freshly baked, cream cheese icing", price: 4.50, emoji: "🥐", category: "pastry" },
-      { id: 11, name: "Blueberry Muffin", desc: "Made with fresh blueberries", price: 4.00, emoji: "🧁", category: "pastry" },
-      { id: 12, name: "Croissant", desc: "Buttery, flaky perfection", price: 3.50, emoji: "🥐", category: "pastry" },
-      { id: 13, name: "Everything Bagel", desc: "Toasted bagel with cream cheese", price: 3.50, emoji: "🥯", category: "bakery" },
-      { id: 14, name: "Sourdough Loaf", desc: "Artisan sourdough, crusty & chewy", price: 6.00, emoji: "🍞", category: "bakery" },
-      { id: 15, name: "Chocolate Chip Cookie", desc: "Soft-baked with dark chocolate chips", price: 3.00, emoji: "🍪", category: "bakery" },
-      { id: 16, name: "Glazed Donut", desc: "Classic yeast donut with sweet glaze", price: 3.00, emoji: "🍩", category: "bakery" },
-      { id: 17, name: "Fudgy Brownie", desc: "Rich, dense, and extra chocolatey", price: 3.50, emoji: "🍫", category: "bakery" },
-      { id: 18, name: "Banana Bread", desc: "Moist loaf with toasted walnuts", price: 4.00, emoji: "🍌", category: "bakery" },
-      { id: 19, name: "Apple Pie Slice", desc: "Flaky crust with spiced apples", price: 4.50, emoji: "🥧", category: "bakery" },
-      { id: 20, name: "Cheddar Scone", desc: "Savory scone with sharp cheddar", price: 4.00, emoji: "🧀", category: "bakery" },
-      { id: 21, name: "Chocolate Croissant", desc: "Flaky croissant filled with dark chocolate", price: 4.00, emoji: "🥐", category: "pastry" },
-      { id: 22, name: "Almond Croissant", desc: "Buttery croissant with almond frangipane", price: 4.50, emoji: "🥐", category: "pastry" },
-      { id: 23, name: "Classic Baguette", desc: "Crusty French baguette, baked daily", price: 5.00, emoji: "🥖", category: "bakery" },
-      { id: 24, name: "Cinnamon Sugar Donut", desc: "Fresh donut rolled in cinnamon sugar", price: 3.00, emoji: "🍩", category: "bakery" },
-      { id: 25, name: "Chocolate Glazed Donut", desc: "Yeast donut with glossy chocolate glaze", price: 3.50, emoji: "🍩", category: "bakery" },
-      { id: 26, name: "Blueberry Bagel", desc: "Soft bagel studded with blueberries", price: 3.50, emoji: "🥯", category: "bakery" },
-      { id: 27, name: "Garlic Bread", desc: "Toasted bread with garlic butter & herbs", price: 4.50, emoji: "🧄", category: "bakery" },
-      { id: 28, name: "Soft Pretzel", desc: "Warm pretzel with flaky sea salt", price: 3.50, emoji: "🥨", category: "bakery" },
-      { id: 29, name: "Carrot Cake Slice", desc: "Spiced cake with cream cheese frosting", price: 5.00, emoji: "🥕", category: "bakery" },
-      { id: 30, name: "Red Velvet Cake", desc: "Velvety red cake with cream cheese icing", price: 6.00, emoji: "🍰", category: "bakery" },
-      { id: 31, name: "New York Cheesecake", desc: "Classic dense cheesecake with graham crust", price: 6.50, emoji: "🍰", category: "bakery" },
-      { id: 32, name: "Lemon Tart", desc: "Tangy lemon curd in a buttery tart shell", price: 4.50, emoji: "🍋", category: "pastry" },
-      { id: 33, name: "Tiramisu", desc: "Layered espresso-soaked mascarpone dessert", price: 5.50, emoji: "🍰", category: "bakery" },
-      { id: 34, name: "Macaron Box", desc: "Assorted French macarons (6 pieces)", price: 6.00, emoji: "🧁", category: "bakery" }
-    ]
-  }, null, 2));
-}
-
-// Helper: Read data
-const readData = () => {
-  const raw = fs.readFileSync(DATA_FILE);
-  return JSON.parse(raw);
-};
-
-// Helper: Write data
-const writeData = (data) => {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
-};
-
 // ===== API Routes =====
 
-// GET /api/menu - Get all menu items
-app.get('/api/menu', (req, res) => {
+// GET /api/menu - Get all menu items (MongoDB Atlas with fallback)
+app.get('/api/menu', async (req, res) => {
   try {
-    const data = readData();
     const { category } = req.query;
-
-    let items = data.menuItems;
-    if (category && category !== 'all') {
-      items = items.filter(item => item.category === category);
-    }
-
+    const items = await db.getMenuItems(category);
     res.json({ success: true, data: items });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -268,7 +217,7 @@ app.get('/api/menu', (req, res) => {
 });
 
 // POST /api/contact - Submit contact form (with rate limiting & sanitization)
-app.post('/api/contact', contactLimiter, (req, res) => {
+app.post('/api/contact', contactLimiter, async (req, res) => {
   try {
     const { name, email, message } = req.body;
 
@@ -289,8 +238,6 @@ app.post('/api/contact', contactLimiter, (req, res) => {
       });
     }
 
-    const data = readData();
-
     const newMessage = {
       id: Date.now(),
       name: sanitizeText(name),
@@ -299,24 +246,23 @@ app.post('/api/contact', contactLimiter, (req, res) => {
       createdAt: new Date().toISOString()
     };
 
-    data.messages.push(newMessage);
-    writeData(data);
+    const saved = await db.saveMessage(newMessage);
 
     res.status(201).json({
       success: true,
       message: 'Message sent successfully!',
-      data: newMessage
+      data: saved
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// GET /api/messages - Get all contact messages (Protected with Admin Auth)
-app.get('/api/messages', requireAdminAuth, (req, res) => {
+// GET /api/messages - Get all contact messages (Protected with Admin Auth & Rate Limiting)
+app.get('/api/messages', adminLimiter, requireAdminAuth, async (req, res) => {
   try {
-    const data = readData();
-    res.json({ success: true, data: data.messages });
+    const messages = await db.getMessages();
+    res.json({ success: true, data: messages });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -333,7 +279,7 @@ const generateOrderId = () => {
 };
 
 // POST /api/orders - Place a new order with Server-Side Price Verification
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   try {
     const {
       customer,
@@ -372,14 +318,13 @@ app.post('/api/orders', (req, res) => {
       });
     }
 
-    const data = readData();
-
     // SERVER-SIDE PRICE RECALCULATION & VALIDATION (Zero-Trust Security)
+    const menuCatalog = await db.getMenuItems('all');
     let calculatedSubtotal = 0;
     const verifiedItems = [];
 
     for (const item of items) {
-      const dbItem = data.menuItems.find((m) => m.id === item.id);
+      const dbItem = menuCatalog.find((m) => m.id === item.id);
       if (!dbItem) {
         return res.status(400).json({ success: false, message: `Invalid item with ID ${item.id}` });
       }
@@ -408,6 +353,7 @@ app.post('/api/orders', (req, res) => {
       SAVE10: { discount: 0.10 },
       SAVE20: { discount: 0.20 },
       FLAT50: { discount: 50 },
+      BLISS50: { discount: 50 },
     };
     if (couponCode && VALID_COUPONS[couponCode]) {
       const c = VALID_COUPONS[couponCode];
@@ -480,27 +426,45 @@ app.post('/api/orders', (req, res) => {
       createdAt: new Date().toISOString()
     };
 
-    if (!data.orders) {
-      data.orders = [];
-    }
-    data.orders.unshift(newOrder);
-    writeData(data);
+    const savedOrder = await db.saveOrder(newOrder);
 
     res.status(201).json({
       success: true,
       message: 'Order placed successfully!',
-      data: newOrder
+      data: savedOrder
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// GET /api/orders - Get all orders (Protected with Admin Auth)
-app.get('/api/orders', requireAdminAuth, (req, res) => {
+// GET /api/orders - Get all orders (Protected with Admin Auth & Rate Limiting)
+app.get('/api/orders', adminLimiter, requireAdminAuth, async (req, res) => {
   try {
-    const data = readData();
-    res.json({ success: true, data: data.orders || [] });
+    const orders = await db.getOrders();
+    res.json({ success: true, data: orders });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PATCH /api/orders/:orderId/status - Update order status (Admin only)
+const ALLOWED_ORDER_STATUSES = ['confirmed', 'processing', 'on the way', 'delivered', 'cancelled'];
+app.patch('/api/orders/:orderId/status', adminLimiter, requireAdminAuth, async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const status = typeof req.body?.status === 'string' ? req.body.status.trim().toLowerCase() : '';
+    if (!ALLOWED_ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status. Allowed values: ${ALLOWED_ORDER_STATUSES.join(', ')}`,
+      });
+    }
+    const updated = await db.updateOrderStatus(orderId, status);
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    res.json({ success: true, data: updated });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -511,12 +475,17 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`\n☕ Brew Bliss Backend Server`);
-  console.log(`   Server running on http://localhost:${PORT}`);
-  console.log(`   API: http://localhost:${PORT}/api`);
-  console.log(`   Menu: http://localhost:${PORT}/api/menu`);
-  console.log(`   Health: http://localhost:${PORT}/api/health\n`);
-});
+// Initialize storage then start server
+const startServer = async () => {
+  await db.initDB();
+  app.listen(PORT, () => {
+    console.log(`\n☕ Brew Bliss Backend Server`);
+    console.log(`   Server running on http://localhost:${PORT}`);
+    console.log(`   API: http://localhost:${PORT}/api`);
+    console.log(`   Menu: http://localhost:${PORT}/api/menu`);
+    console.log(`   Health: http://localhost:${PORT}/api/health\n`);
+  });
+};
+
+startServer();
 

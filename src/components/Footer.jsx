@@ -49,9 +49,9 @@ const Footer = () => {
         <div className="footer-section">
           <h4>Visit Us</h4>
           <ul className="footer-contact">
-            <li>123 Coffee Street, Brewville</li>
-            <li>(555) 123-4567</li>
-            <li>hello@brewbliss.com</li>
+            <li>{CAFE_INFO.addressLines.join(", ")}</li>
+            <li>{CAFE_INFO.phone}</li>
+            <li>{CAFE_INFO.email}</li>
           </ul>
         </div>
 

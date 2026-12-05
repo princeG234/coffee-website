@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -23,6 +23,7 @@ const PillTag = ({ children }) => (
 );
 
 const Menu = () => {
+  const [menuItems, setMenuItems] = useState(FALLBACK_ITEMS);
   const [activeCategory, setActiveCategory] = useState("all");
   const [addedItems, setAddedItems] = useState({});
   const { addItem, items } = useCart();
@@ -30,10 +31,25 @@ const Menu = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
+  useEffect(() => {
+    const fetchMenu = async () => {
+      try {
+        const res = await fetch("/api/menu");
+        const result = await res.json();
+        if (result.success && Array.isArray(result.data) && result.data.length > 0) {
+          setMenuItems(result.data);
+        }
+      } catch {
+        // Fallback already populated
+      }
+    };
+    fetchMenu();
+  }, []);
+
   const filtered =
     activeCategory === "all"
-      ? FALLBACK_ITEMS
-      : FALLBACK_ITEMS.filter((item) => item.category === activeCategory);
+      ? menuItems
+      : menuItems.filter((item) => item.category === activeCategory);
 
   const handleAddToCart = (item) => {
     addItem({ ...item, price: Number(item.price) });
@@ -44,8 +60,9 @@ const Menu = () => {
   };
 
   const getItemQuantity = (id) => {
-    const cartItem = items.find((item) => item.id === id);
-    return cartItem ? cartItem.quantity : 0;
+    return items
+      .filter((item) => item.id === id)
+      .reduce((sum, item) => sum + item.quantity, 0);
   };
 
   const isFavorite = (id) => favorites.some((fav) => fav.id === id);

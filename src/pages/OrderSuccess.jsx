@@ -32,13 +32,33 @@ const OrderSuccess = () => {
     );
   }
 
-  const paymentLabel = {
-    cod: "Cash on Delivery",
-    upi: `UPI (${order.payment?.details || ""})`,
-    card: "Debit / Credit Card",
-    netbanking: `Net Banking (${order.payment?.details || ""})`,
-    wallet: `Wallet (${order.payment?.details || ""})`,
-  }[order.payment?.method];
+  const getPaymentLabel = (payment) => {
+    if (!payment) return "—";
+    const { method, details } = payment;
+    if (method === "cod") return "Cash on Delivery";
+    if (method === "upi") {
+      if (typeof details === "object" && details !== null) {
+        const mode = details.mode || "UPI";
+        const utr = details.utr ? ` · UTR: ${details.utr}` : "";
+        return `${mode}${utr}`;
+      }
+      return details ? `UPI (${details})` : "UPI";
+    }
+    if (method === "card") {
+      if (typeof details === "object" && details !== null && details.last4) {
+        return `Card (•••• •••• •••• ${details.last4})`;
+      }
+      return "Debit / Credit Card";
+    }
+    if (method === "netbanking") {
+      return typeof details === "string" && details ? `Net Banking (${details})` : "Net Banking";
+    }
+    if (method === "wallet") {
+      return typeof details === "string" && details ? `Wallet (${details})` : "Wallet";
+    }
+    return method || "—";
+  };
+  const paymentLabel = getPaymentLabel(order.payment);
 
   return (
     <section className="checkout-page section-padding bg-light">

@@ -67,8 +67,9 @@ const Bakery = () => {
   };
 
   const getItemQuantity = (id) => {
-    const cartItem = cartItems.find((item) => item.id === id);
-    return cartItem ? cartItem.quantity : 0;
+    return cartItems
+      .filter((item) => item.id === id)
+      .reduce((sum, item) => sum + item.quantity, 0);
   };
 
   const isFavorite = (id) => favorites.some((fav) => fav.id === id);
