@@ -3,15 +3,19 @@ const path = require('path');
 const fs = require('fs');
 
 const DATA_FILE = path.join(__dirname, 'data.json');
+let memoryDataCache = null;
 
-// Local file-based helpers (Fallback)
+// Local file-based helpers (with in-memory fallback for read-only serverless filesystems)
 const readDataFile = () => {
+  if (memoryDataCache) return memoryDataCache;
   try {
     if (!fs.existsSync(DATA_FILE)) {
-      return { messages: [], menuItems: [], orders: [] };
+      memoryDataCache = { messages: [], menuItems: [], orders: [] };
+      return memoryDataCache;
     }
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    return JSON.parse(raw);
+    memoryDataCache = JSON.parse(raw);
+    return memoryDataCache;
   } catch (err) {
     console.error('[Storage] Error reading data.json:', err.message);
     return { messages: [], menuItems: [], orders: [] };
@@ -19,10 +23,11 @@ const readDataFile = () => {
 };
 
 const writeDataFile = (data) => {
+  memoryDataCache = data;
   try {
     fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
   } catch (err) {
-    console.error('[Storage] Error writing data.json:', err.message);
+    console.error('[Storage] Error writing data.json (using memory cache):', err.message);
   }
 };
 
@@ -78,38 +83,47 @@ let OrderModel = null;
 let MessageModel = null;
 let MenuItemModel = null;
 let isMongoConnected = false;
+let initPromise = null;
 
 const initDB = async () => {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    console.log('[Database] MONGODB_URI not set. Running with local data.json storage.');
-    return false;
-  }
+  if (isMongoConnected) return true;
+  if (initPromise) return initPromise;
 
-  try {
-    await mongoose.connect(uri);
-    isMongoConnected = true;
-    OrderModel = mongoose.model('Order', orderSchema);
-    MessageModel = mongoose.model('Message', messageSchema);
-    MenuItemModel = mongoose.model('MenuItem', menuItemSchema);
-    console.log('🍃 [MongoDB Atlas] Connected successfully to cloud database!');
-
-    // Seed menu items into MongoDB if empty
-    const count = await MenuItemModel.countDocuments();
-    if (count === 0) {
-      const local = readDataFile();
-      if (local.menuItems && local.menuItems.length > 0) {
-        await MenuItemModel.insertMany(local.menuItems);
-        console.log(`🍃 [MongoDB Atlas] Seeded ${local.menuItems.length} menu items from local data.`);
-      }
+  initPromise = (async () => {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) {
+      console.log('[Database] MONGODB_URI not set. Running with local data.json storage.');
+      return false;
     }
-    return true;
-  } catch (err) {
-    console.error('⚠️ [MongoDB Atlas] Connection failed:', err.message);
-    console.log('[Storage] Falling back to local data.json.');
-    isMongoConnected = false;
-    return false;
-  }
+
+    try {
+      await mongoose.connect(uri);
+      isMongoConnected = true;
+      OrderModel = mongoose.models.Order || mongoose.model('Order', orderSchema);
+      MessageModel = mongoose.models.Message || mongoose.model('Message', messageSchema);
+      MenuItemModel = mongoose.models.MenuItem || mongoose.model('MenuItem', menuItemSchema);
+      console.log('🍃 [MongoDB Atlas] Connected successfully to cloud database!');
+
+      // Seed menu items into MongoDB if empty
+      const count = await MenuItemModel.countDocuments();
+      if (count === 0) {
+        const local = readDataFile();
+        if (local.menuItems && local.menuItems.length > 0) {
+          await MenuItemModel.insertMany(local.menuItems);
+          console.log(`🍃 [MongoDB Atlas] Seeded ${local.menuItems.length} menu items from local data.`);
+        }
+      }
+      return true;
+    } catch (err) {
+      console.error('⚠️ [MongoDB Atlas] Connection failed:', err.message);
+      console.log('[Storage] Falling back to local data.json.');
+      isMongoConnected = false;
+      initPromise = null;
+      return false;
+    }
+  })();
+
+  return initPromise;
 };
 
 // Storage API (Works seamlessly with either MongoDB or local file fallback)

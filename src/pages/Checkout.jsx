@@ -222,17 +222,17 @@ const Checkout = () => {
           details:
             paymentMethod === "upi"
               ? {
-                  mode: upiMode === "qr" ? "QR Scan & Pay" : "UPI Collect",
-                  upiId: upiMode === "id" ? upiId : "brewbliss@upi",
-                  utr: upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`,
-                }
+                mode: upiMode === "qr" ? "QR Scan & Pay" : "UPI Collect",
+                upiId: upiMode === "id" ? upiId : "brewbliss@upi",
+                utr: upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`,
+              }
               : paymentMethod === "card"
-              ? { last4: card.number.replace(/\s/g, "").slice(-4), name: card.name }
-              : paymentMethod === "netbanking"
-              ? bankName
-              : paymentMethod === "wallet"
-              ? walletName
-              : "Pay on delivery",
+                ? { last4: card.number.replace(/\s/g, "").slice(-4), name: card.name }
+                : paymentMethod === "netbanking"
+                  ? bankName
+                  : paymentMethod === "wallet"
+                    ? walletName
+                    : "Pay on delivery",
         },
         delivery: {
           type: delivery,

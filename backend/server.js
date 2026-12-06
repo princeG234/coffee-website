@@ -17,6 +17,9 @@ const db = require('./db');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust reverse proxy headers (Vercel / Render) for accurate rate limiting
+app.set('trust proxy', 1);
+
 // Security Headers & Request Body Limits
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -34,6 +37,12 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.use('/api', generalLimiter);
+
+// Ensure database is initialized on serverless cold starts
+app.use('/api', async (req, res, next) => {
+  await db.initDB();
+  next();
+});
 
 const otpLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -470,12 +479,16 @@ app.patch('/api/orders/:orderId/status', adminLimiter, requireAdminAuth, async (
   }
 });
 
-// Health check
+// Root & Health check
+app.get('/', (req, res) => {
+  res.json({ status: 'ok', service: 'Brew Bliss API' });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Initialize storage then start server
+// Initialize storage then start server when run directly
 const startServer = async () => {
   await db.initDB();
   app.listen(PORT, () => {
@@ -487,5 +500,9 @@ const startServer = async () => {
   });
 };
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = app;
 
