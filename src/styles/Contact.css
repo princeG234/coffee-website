@@ -51,7 +51,7 @@
 .contact-form textarea,
 .auth-form input,
 .auth-form textarea,
-.checkout-card input,
+.checkout-card input:not([type="checkbox"]),
 .checkout-card select {
   width: 100%;
   padding: 1rem 1.1rem;

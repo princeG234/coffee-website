@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
-import { Heart, Plus, Coffee, Croissant, CupSoda, Sparkles } from "lucide-react";
+import { Heart, Plus, Check, Coffee, Croissant, CupSoda, Sparkles, Search, X } from "lucide-react";
 import { formatINR } from "../utils/format";
 import { FALLBACK_ITEMS } from "../data/menuItems";
 import ProductImage from "../components/ProductImage";
@@ -23,8 +23,14 @@ const PillTag = ({ children }) => (
 );
 
 const Menu = () => {
-  const [menuItems, setMenuItems] = useState(FALLBACK_ITEMS);
-  const [activeCategory, setActiveCategory] = useState("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCat = searchParams.get("category") || "all";
+  const initialQuery = searchParams.get("q") || "";
+
+  const [activeCategory, setActiveCategory] = useState(
+    categories.some((c) => c.id === initialCat) ? initialCat : "all"
+  );
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [addedItems, setAddedItems] = useState({});
   const { addItem, items } = useCart();
   const { user, favorites, addFavorite, removeFavorite } = useAuth();
@@ -32,24 +38,30 @@ const Menu = () => {
   const location = useLocation();
 
   useEffect(() => {
-    const fetchMenu = async () => {
-      try {
-        const res = await fetch("/api/menu");
-        const result = await res.json();
-        if (result.success && Array.isArray(result.data) && result.data.length > 0) {
-          setMenuItems(result.data);
-        }
-      } catch {
-        // Fallback already populated
-      }
-    };
-    fetchMenu();
-  }, []);
+    const paramCat = searchParams.get("category") || "all";
+    const paramQ = searchParams.get("q") || "";
+    setActiveCategory(categories.some((c) => c.id === paramCat) ? paramCat : "all");
+    setSearchQuery(paramQ);
+  }, [searchParams]);
 
-  const filtered =
-    activeCategory === "all"
-      ? menuItems
-      : menuItems.filter((item) => item.category === activeCategory);
+  const handleCategoryChange = (id) => {
+    setActiveCategory(id);
+    const next = {};
+    if (id !== "all") next.category = id;
+    if (searchQuery.trim()) next.q = searchQuery.trim();
+    setSearchParams(next, { replace: true });
+  };
+
+  const filtered = FALLBACK_ITEMS.filter((item) => {
+    const matchesCat = activeCategory === "all" || item.category === activeCategory;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      item.name.toLowerCase().includes(q) ||
+      item.desc.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q);
+    return matchesCat && matchesSearch;
+  });
 
   const handleAddToCart = (item) => {
     addItem({ ...item, price: Number(item.price) });
@@ -59,11 +71,8 @@ const Menu = () => {
     }, 1500);
   };
 
-  const getItemQuantity = (id) => {
-    return items
-      .filter((item) => item.id === id)
-      .reduce((sum, item) => sum + item.quantity, 0);
-  };
+  const getItemQuantity = (id) =>
+    items.filter((item) => item.id === id).reduce((sum, item) => sum + item.quantity, 0);
 
   const isFavorite = (id) => favorites.some((fav) => fav.id === id);
 
@@ -88,26 +97,53 @@ const Menu = () => {
   };
 
   return (
-    <section className="bg-offwhite min-h-screen pt-28 lg:pt-36 pb-20 lg:pb-24">
+    <section className="bg-offwhite min-h-screen pt-24 sm:pt-28 lg:pt-36 pb-16 lg:pb-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto">
-          <PillTag>Our Menu</PillTag>
-          <h1 className="mt-5 font-serif text-4xl sm:text-5xl text-inktone">Crafted for Every Mood</h1>
-          <p className="mt-4 text-muted text-lg">
-            From bold espressos to soothing lattes, find your perfect cup
+        <div className="text-left sm:text-center max-w-2xl sm:mx-auto">
+          <div className="hidden sm:block">
+            <PillTag>Our Menu</PillTag>
+          </div>
+          <h1 className="sm:mt-4 font-serif text-3xl sm:text-5xl text-inktone">Our Menu</h1>
+          <p className="mt-1.5 sm:mt-3 text-muted text-sm sm:text-lg">
+            From bold espressos to freshly baked pastries, find your favorite brew
           </p>
-          <div className="mt-6 mx-auto w-24 h-0.5 bg-gold/60" />
+          <div className="hidden sm:block mt-6 mx-auto w-24 h-0.5 bg-gold/60" />
         </div>
 
-<div className="mt-10 flex flex-wrap items-center justify-center gap-2.5">
+        {/* Search + Scrollable Category Pills */}
+        <div className="mt-5 sm:mt-8 max-w-md sm:mx-auto relative">
+          <Search
+            size={17}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search espresso, cold brew, croissant..."
+            className="w-full pl-11 pr-10 py-3 rounded-full bg-surface border border-espresso/15 text-sm text-espresso placeholder:text-muted shadow-sm focus:outline-none focus:border-gold"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted hover:text-espresso"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="mt-4 sm:mt-6 flex items-center sm:justify-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {categories.map((cat) => (
             <button
               key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 ${
+              onClick={() => handleCategoryChange(cat.id)}
+              className={`inline-flex items-center gap-1.5 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
                 activeCategory === cat.id
-                  ? "bg-espresso text-cream shadow-lg shadow-espresso/25"
-                  : "bg-white text-espresso border border-espresso/10 hover:border-gold/60 hover:text-gold hover:shadow-md"
+                  ? "bg-espresso text-cream shadow-md shadow-espresso/20"
+                  : "bg-surface text-espresso border border-espresso/10 hover:border-gold/60 hover:text-gold"
               }`}
             >
               {categoryIcon(cat.id)}
@@ -116,7 +152,74 @@ const Menu = () => {
           ))}
         </div>
 
-        <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+        {/* Mobile App Horizontal List (< sm) */}
+        <div className="mt-5 sm:hidden flex flex-col gap-3">
+          {filtered.map((item) => {
+            const qty = getItemQuantity(item.id);
+            const isAdded = Boolean(addedItems[item.id]);
+            return (
+              <div
+                key={item.id}
+                className="bg-surface rounded-2xl border border-espresso/10 p-3 shadow-soft flex items-center gap-3.5"
+              >
+                <Link
+                  to={`/menu/${item.id}`}
+                  className="w-20 h-20 rounded-xl overflow-hidden shrink-0 block"
+                >
+                  <ProductImage
+                    src={item.image}
+                    alt={item.name}
+                    emoji={item.emoji}
+                    className="w-full h-full object-cover"
+                  />
+                </Link>
+
+                <div className="flex-1 min-w-0">
+                  <Link to={`/menu/${item.id}`} className="block">
+                    <h3 className="font-serif text-base font-semibold text-inktone truncate">
+                      {item.name}
+                    </h3>
+                  </Link>
+                  <p className="text-xs text-muted line-clamp-1 mt-0.5">{item.desc}</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-sm font-bold text-espresso">{formatINR(item.price)}</span>
+                    {qty > 0 && (
+                      <span className="text-[11px] font-semibold text-gold bg-gold/10 px-2 py-0.5 rounded-full">
+                        {qty} in cart
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => handleToggleFavorite(item)}
+                    aria-label={isFavorite(item.id) ? "Remove favorite" : "Add favorite"}
+                    className={`w-8 h-8 grid place-items-center rounded-full ${
+                      isFavorite(item.id) ? "text-gold bg-gold/15" : "text-muted"
+                    }`}
+                  >
+                    <Heart size={16} fill={isFavorite(item.id) ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    onClick={() => handleAddToCart(item)}
+                    aria-label={`Add ${item.name}`}
+                    className={`w-9 h-9 grid place-items-center rounded-full font-semibold transition-all ${
+                      isAdded
+                        ? "bg-success text-white"
+                        : "bg-espresso text-cream shadow-sm"
+                    }`}
+                  >
+                    {isAdded ? <Check size={16} /> : <Plus size={17} />}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Tablet & Desktop Grid (sm+) */}
+        <div className="mt-10 hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
           {filtered.map((item) => (
             <div
               key={item.id}
@@ -177,8 +280,8 @@ const Menu = () => {
         </div>
 
         {filtered.length === 0 && (
-          <div className="mt-12 grid place-items-center py-20 text-muted bg-surface border border-espresso/10 rounded-2xl">
-            <p>No items in this category yet. Coming soon!</p>
+          <div className="mt-10 grid place-items-center py-16 text-muted bg-surface border border-espresso/10 rounded-2xl text-center px-4">
+            <p>No items match "{searchQuery || activeCategory}".</p>
           </div>
         )}
       </div>

@@ -17,8 +17,9 @@ import {
   LockIcon,
 } from "../components/Icons";
 import ProductImage from "../components/ProductImage";
-import { formatINR, usdToINR, formatINRValue } from "../utils/format";
+import { formatINR, usdToINR, formatINRValue, formatDateFromNow } from "../utils/format";
 import SectionHeader from "../components/SectionHeader";
+import { saveLocalOrder, generateOrderId, sanitizeText } from "../utils/localStore";
 
 const PAYMENT_METHODS = [
   { id: "cod", label: "Cash on Delivery", icon: CashIcon },
@@ -48,16 +49,6 @@ const NOTE_SUGGESTIONS = [
   "No ice",
   "Extra caramel",
 ];
-
-const formatDate = (daysFromNow) => {
-  const d = new Date();
-  d.setDate(d.getDate() + daysFromNow);
-  return d.toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-};
 
 const Checkout = () => {
   const navigate = useNavigate();
@@ -111,7 +102,7 @@ const Checkout = () => {
 
   const effectiveDeliveryFee = appliedCoupon?.code === "FREESHIP" ? 0 : deliveryFee;
   const total = Math.round((subtotalINR + effectiveDeliveryFee - discountAmount + gst) * 100) / 100;
-  const deliveryDate = delivery === "express" ? formatDate(3) : formatDate(6);
+  const deliveryDate = delivery === "express" ? formatDateFromNow(3) : formatDateFromNow(6);
 
   const handleAddressChange = (e) => {
     setAddress({ ...address, [e.target.name]: e.target.value });
@@ -198,80 +189,84 @@ const Checkout = () => {
 
     setLoading(true);
     try {
-      const payload = {
-        customer: { name: address.name, phone: address.phone, email: user?.email || "" },
-        address: {
-          house: address.house,
-          area: address.area,
-          city: address.city,
-          state: address.state,
-          pincode: address.pincode,
+      const verifiedItems = items.map((i) => ({
+        id: i.id,
+        name: sanitizeText(i.name),
+        desc: sanitizeText(i.desc),
+        price: Math.round(usdToINR(i.price) * 100) / 100,
+        emoji: i.emoji,
+        image: i.image,
+        quantity: Math.max(1, Number(i.quantity) || 1),
+        selectedIngredients: Array.isArray(i.selectedIngredients) ? i.selectedIngredients : [],
+      }));
+
+      const newOrder = {
+        orderId: generateOrderId(),
+        customer: {
+          name: sanitizeText(address.name),
+          phone: sanitizeText(address.phone),
+          email: sanitizeText(user?.email || "").toLowerCase(),
         },
-        items: items.map((i) => ({
-          id: i.id,
-          name: i.name,
-          desc: i.desc,
-          price: i.price,
-          emoji: i.emoji,
-          image: i.image,
-          quantity: i.quantity,
-          selectedIngredients: i.selectedIngredients || [],
-        })),
+        address: {
+          house: sanitizeText(address.house),
+          area: sanitizeText(address.area),
+          city: sanitizeText(address.city),
+          state: sanitizeText(address.state),
+          pincode: sanitizeText(address.pincode),
+        },
+        items: verifiedItems,
         payment: {
           method: paymentMethod,
           details:
             paymentMethod === "upi"
               ? {
                 mode: upiMode === "qr" ? "QR Scan & Pay" : "UPI Collect",
-                upiId: upiMode === "id" ? upiId : "brewbliss@upi",
-                utr: upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`,
+                upiId: sanitizeText(upiMode === "id" ? upiId : "brewbliss@upi"),
+                utr: sanitizeText(upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`),
               }
               : paymentMethod === "card"
-                ? { last4: card.number.replace(/\s/g, "").slice(-4), name: card.name }
+                ? {
+                  last4: sanitizeText(card.number.replace(/\s/g, "").slice(-4)).slice(-4),
+                  name: sanitizeText(card.name),
+                }
                 : paymentMethod === "netbanking"
-                  ? bankName
+                  ? sanitizeText(bankName)
                   : paymentMethod === "wallet"
-                    ? walletName
+                    ? sanitizeText(walletName)
                     : "Pay on delivery",
         },
         delivery: {
           type: delivery,
-          label: DELIVERY_OPTIONS.find((d) => d.id === delivery)?.label,
+          label: sanitizeText(DELIVERY_OPTIONS.find((d) => d.id === delivery)?.label || ""),
           expectedDate: deliveryDate,
           fee: effectiveDeliveryFee,
         },
         coupon: appliedCoupon ? { code: appliedCoupon.code } : null,
-        notes: notes.trim(),
+        notes: sanitizeText(notes),
         subtotal: subtotalINR,
         deliveryFee: effectiveDeliveryFee,
         discount: discountAmount,
         gst,
         total,
+        status: "confirmed",
+        createdAt: new Date().toISOString(),
       };
 
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to place order");
-      }
+      saveLocalOrder(newOrder);
 
       if (user) {
         addOrder({
-          id: data.data.orderId,
-          orderId: data.data.orderId,
+          id: newOrder.orderId,
+          orderId: newOrder.orderId,
           items: items.map((i) => i.name),
-          total: data.data.total ?? total,
+          total: newOrder.total,
           date: new Date().toLocaleDateString("en-IN"),
-          status: data.data.status || "confirmed",
+          status: newOrder.status,
         });
       }
 
       clearCart();
-      navigate("/order-success", { state: { order: data.data } });
+      navigate("/order-success", { state: { order: newOrder } });
     } catch (err) {
       setSubmitError(err.message || "Something went wrong. Please try again.");
     } finally {
@@ -437,7 +432,7 @@ const Checkout = () => {
                     <div className="delivery-option-info">
                       <strong>{opt.label}</strong>
                       <span>Estimated: {opt.time}</span>
-                      <span className="delivery-option-date">Arrives by {formatDate(opt.id === "express" ? 3 : 6)}</span>
+                      <span className="delivery-option-date">Arrives by {formatDateFromNow(opt.id === "express" ? 3 : 6)}</span>
                     </div>
                     <div className="delivery-option-fee">{opt.fee === 0 ? "FREE" : formatINRValue(opt.fee)}</div>
                   </button>

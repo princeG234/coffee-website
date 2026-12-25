@@ -2,7 +2,9 @@ const mongoose = require('mongoose');
 const path = require('path');
 const fs = require('fs');
 
-const DATA_FILE = path.join(__dirname, 'data.json');
+const DATA_FILE = process.env.DATA_FILE
+  ? path.resolve(process.env.DATA_FILE)
+  : path.join(__dirname, 'data.json');
 let memoryDataCache = null;
 
 // Local file-based helpers (with in-memory fallback for read-only serverless filesystems)

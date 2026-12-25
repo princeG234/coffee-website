@@ -1,16 +1,9 @@
 {
   "short_name": "Brew Bliss",
-  "name": "Brew Bliss - Premium Coffee Experience",
-  "icons": [
-    {
-      "src": "favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
-    }
-  ],
+  "name": "Brew Bliss - Artisan Coffee & Bakery",
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#3E2723",
-  "background_color": "#FFF8E7"
+  "theme_color": "#2B1A12",
+  "background_color": "#FBF6EE"
 }
 

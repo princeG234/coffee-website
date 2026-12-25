@@ -532,7 +532,12 @@
 }
 
 .terms-checkbox input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
   margin-top: 0.2rem;
+  accent-color: var(--primary);
+  flex-shrink: 0;
 }
 
 .checkout-submit-error {
@@ -624,11 +629,35 @@
     position: static;
   }
 
-  .checkout-card {
-    padding: 1.5rem;
+  .checkout-card,
+  .checkout-summary-card {
+    padding: 1.35rem;
   }
 
   .checkout-form-grid.two-col {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 540px) {
+  .saved-address,
+  .coupon-applied {
+    flex-wrap: wrap;
+  }
+
+  .coupon-input-row {
+    flex-direction: column;
+  }
+
+  .coupon-apply-btn {
+    width: 100%;
+  }
+
+  .delivery-option {
+    grid-template-columns: auto 1fr;
+  }
+
+  .delivery-option-fee {
+    grid-column: 2;
   }
 }

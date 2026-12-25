@@ -36,11 +36,22 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: clip;
   font-family: "Poppins", sans-serif;
   color: var(--text);
   background:
@@ -145,6 +156,24 @@ body::before {
   max-width: 44rem;
 }
 
+.hero-highlight {
+  font-family: "Caveat", cursive;
+  font-weight: 700;
+  background: linear-gradient(120deg, var(--secondary), var(--primary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--secondary);
+}
+
+.not-found-page {
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  gap: 0.75rem;
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -159,9 +188,9 @@ body::before {
 }
 
 .btn-primary {
-  color: #12100e;
+  color: #2b1a12;
   background: linear-gradient(135deg, var(--primary), var(--secondary));
-  box-shadow: 0 14px 30px rgba(212, 163, 89, 0.28);
+  box-shadow: 0 14px 30px rgba(198, 138, 62, 0.28);
 }
 
 .btn-secondary {
@@ -426,6 +455,29 @@ body::before {
 .section-padding.admin-page,
 .section-padding.not-found-page {
   padding-top: 7.5rem;
+}
+
+@media (max-width: 680px) {
+  .section-padding {
+    padding: 3.25rem 0;
+  }
+
+  .section-padding.about-page,
+  .section-padding.contact-page,
+  .section-padding.cart-page,
+  .section-padding.profile-page,
+  .section-padding.checkout-page,
+  .section-padding.auth-page,
+  .section-padding.product-detail-page,
+  .section-padding.admin-page,
+  .section-padding.not-found-page {
+    padding-top: 5.75rem;
+  }
+
+  .btn {
+    min-height: 46px;
+    padding: 0.8rem 1.35rem;
+  }
 }
 
 

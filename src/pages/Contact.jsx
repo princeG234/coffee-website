@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LocationIcon, PhoneIcon, EmailIcon, ClockIcon, MapIcon, CheckIcon, WarningIcon } from "../components/Icons";
 import SectionHeader from "../components/SectionHeader";
 import { CAFE_INFO } from "../data/cafeInfo";
+import { saveLocalMessage, sanitizeText } from "../utils/localStore";
 
 const infoCards = [
   { icon: LocationIcon, title: "Visit Us", lines: CAFE_INFO.addressLines },
@@ -21,7 +22,7 @@ const Contact = () => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
     setFeedback("");
@@ -29,23 +30,25 @@ const Contact = () => {
       setError("Please fill in all fields before sending your message.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setError("Please enter a valid email address.");
+      return;
+    }
     setLoading(true);
     try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+      saveLocalMessage({
+        id: Date.now(),
+        name: sanitizeText(form.name),
+        email: sanitizeText(form.email).toLowerCase(),
+        message: sanitizeText(form.message),
+        createdAt: new Date().toISOString(),
       });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to send your message.");
-      }
       setSubmitted(true);
-      setFeedback(result.message || "Message sent successfully!");
+      setFeedback("Message saved locally! (Standalone frontend mode)");
       setForm({ name: "", email: "", message: "" });
       setTimeout(() => setSubmitted(false), 5000);
-    } catch (err) {
-      setError(err.message || "Something went wrong. Please try again later.");
+    } catch {
+      setError("Something went wrong. Please try again later.");
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
 const path = require('path');
 const nodemailer = require('nodemailer');
 
@@ -24,7 +25,24 @@ app.set('trust proxy', 1);
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
-app.use(cors());
+const allowedOrigins = new Set([
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'https://brew-bliss-coffee-henna.vercel.app',
+  'https://brew-bliss-coffee-choose-a-plan.vercel.app',
+  ...(process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : []),
+]);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+}));
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
@@ -69,11 +87,33 @@ const adminLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Order Creation Rate Limiter
+const orderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { success: false, message: 'Too many order attempts. Please wait 15 minutes before trying again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Admin Authentication Middleware (Blocks unauthorized data leak of customer orders & messages)
 const requireAdminAuth = (req, res, next) => {
-  const adminKey = req.headers['x-admin-key'] || req.query.adminKey;
-  const expectedKey = process.env.ADMIN_SECRET_KEY || 'brewbliss_secret_admin_2026';
-  if (!adminKey || adminKey !== expectedKey) {
+  const adminKeyHeader = req.headers['x-admin-key'];
+  const adminKey = typeof adminKeyHeader === 'string' ? adminKeyHeader : '';
+  const configuredKey = process.env.ADMIN_SECRET_KEY;
+
+  if (process.env.NODE_ENV === 'production' && !configuredKey) {
+    return res.status(503).json({
+      success: false,
+      message: 'Admin authentication is not configured on the server.',
+    });
+  }
+
+  const expectedKey = configuredKey || 'brewbliss_secret_admin_2026';
+  const providedHash = crypto.createHash('sha256').update(adminKey).digest();
+  const expectedHash = crypto.createHash('sha256').update(expectedKey).digest();
+
+  if (!adminKey || !crypto.timingSafeEqual(providedHash, expectedHash)) {
     return res.status(403).json({
       success: false,
       message: 'Access Denied: Valid Admin Secret Key required.',
@@ -107,7 +147,7 @@ const transporter = smtpConfigured
 const otpStore = new Map();
 
 const generateOtpCode = () => {
-  return String(Math.floor(100000 + Math.random() * 900000)); // 6-digit
+  return String(crypto.randomInt(100000, 1000000)); // 6-digit CSPRNG
 };
 
 const sendOtpEmail = async (email, otpCode) => {
@@ -288,7 +328,7 @@ const generateOrderId = () => {
 };
 
 // POST /api/orders - Place a new order with Server-Side Price Verification
-app.post('/api/orders', async (req, res) => {
+app.post('/api/orders', orderLimiter, async (req, res) => {
   try {
     const {
       customer,
@@ -320,10 +360,11 @@ app.post('/api/orders', async (req, res) => {
         message: 'Complete delivery address is required'
       });
     }
-    if (!payment || !payment.method) {
+    const ALLOWED_PAYMENT_METHODS = ['cod', 'upi', 'card', 'netbanking', 'wallet'];
+    if (!payment || typeof payment.method !== 'string' || !ALLOWED_PAYMENT_METHODS.includes(payment.method.toLowerCase())) {
       return res.status(400).json({
         success: false,
-        message: 'Payment method is required'
+        message: 'Valid payment method is required'
       });
     }
 
@@ -394,14 +435,38 @@ app.post('/api/orders', async (req, res) => {
       });
     }
 
-    const safePayment = { ...payment };
-    if (safePayment.method === 'card' && safePayment.details && typeof safePayment.details === 'object') {
-      const cardNumber = safePayment.details.number || '';
+    const normalizedMethod = payment.method.toLowerCase();
+    const safePayment = { method: normalizedMethod };
+    if (normalizedMethod === 'card' && payment.details && typeof payment.details === 'object') {
+      const cardNumber = typeof payment.details.number === 'string' ? payment.details.number : '';
+      const last4Raw = typeof payment.details.last4 === 'string' ? payment.details.last4 : '';
       safePayment.details = {
-        last4: safePayment.details.last4 || (cardNumber ? cardNumber.replace(/\s/g, '').slice(-4) : ''),
-        name: sanitizeText(safePayment.details.name || ''),
+        last4: sanitizeText(last4Raw || (cardNumber ? cardNumber.replace(/\s/g, '').slice(-4) : '')).slice(-4),
+        name: sanitizeText(payment.details.name || ''),
       };
+    } else if (normalizedMethod === 'upi') {
+      if (payment.details && typeof payment.details === 'object') {
+        safePayment.details = {
+          mode: sanitizeText(payment.details.mode || 'UPI'),
+          upiId: sanitizeText(payment.details.upiId || ''),
+          utr: sanitizeText(payment.details.utr || ''),
+        };
+      } else if (typeof payment.details === 'string') {
+        safePayment.details = sanitizeText(payment.details);
+      }
+    } else if (typeof payment.details === 'string') {
+      safePayment.details = sanitizeText(payment.details);
     }
+
+    const cleanDelivery = delivery && typeof delivery === 'object'
+      ? {
+          type: sanitizeText(delivery.type || 'standard'),
+          label: sanitizeText(delivery.label || (isExpress ? 'Express Delivery' : 'Standard Delivery')),
+          expectedDate: sanitizeText(delivery.expectedDate || ''),
+          slot: sanitizeText(delivery.slot || ''),
+          fee: calculatedDeliveryFee,
+        }
+      : sanitizeText(delivery || 'standard');
 
     const cleanCustomer = {
       name: sanitizeText(customer.name),
@@ -423,7 +488,7 @@ app.post('/api/orders', async (req, res) => {
       address: cleanAddress,
       items: verifiedItems,
       payment: safePayment,
-      delivery,
+      delivery: cleanDelivery,
       coupon: couponCode ? { code: couponCode } : null,
       notes: sanitizeText(notes || ''),
       subtotal: calculatedSubtotal,

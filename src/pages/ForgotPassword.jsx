@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CoffeeIcon, EmailIcon } from "../components/Icons";
 import { useAuth } from "../context/AuthContext";
+import { generateOtpCode } from "../utils/localStore";
 
 const ForgotPassword = () => {
   const { isEmailRegistered, resetPassword } = useAuth();
@@ -18,8 +19,9 @@ const ForgotPassword = () => {
   const [loading, setLoading] = useState(false);
   const [demoOtp, setDemoOtp] = useState(null);
   const [isRealEmail, setIsRealEmail] = useState(false);
+  const [otpRecord, setOtpRecord] = useState(null);
 
-  const handleEmailSubmit = async (e) => {
+  const handleEmailSubmit = (e) => {
     e.preventDefault();
     const newErrors = {};
     if (!email.trim()) {
@@ -39,42 +41,22 @@ const ForgotPassword = () => {
 
     setErrors({});
     setLoading(true);
-    try {
-      const res = await fetch("/api/auth/request-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to send OTP");
-      }
-      if (data.demoOtp) {
-        setDemoOtp(data.demoOtp);
-      }
-      setIsRealEmail(Boolean(data.isRealEmailSent));
-      if (data.isRealEmailSent) {
-        setInfo(
-          "We've sent a 6-digit OTP to " + email.trim() + ". Please check your inbox and enter the code below."
-        );
-      } else if (data.demoOtp) {
-        setInfo(
-          "Your 6-digit verification OTP has been generated! Use the code below to reset your password."
-        );
-      } else {
-        setInfo(
-          "A 6-digit verification code has been dispatched. Please enter the OTP to reset your password."
-        );
-      }
-      setStep(2);
-    } catch (err) {
-      setErrors({ form: err.message });
-    } finally {
-      setLoading(false);
-    }
+    const otpCode = generateOtpCode();
+    setOtpRecord({
+      email: email.trim().toLowerCase(),
+      code: otpCode,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+    setDemoOtp(otpCode);
+    setIsRealEmail(false);
+    setInfo(
+      "Your 6-digit verification OTP has been generated locally! Use the code below to reset your password."
+    );
+    setStep(2);
+    setLoading(false);
   };
 
-  const handleOtpSubmit = async (e) => {
+  const handleOtpSubmit = (e) => {
     e.preventDefault();
     const newErrors = {};
     if (!otp.trim()) {
@@ -87,26 +69,23 @@ const ForgotPassword = () => {
       return;
     }
 
-    setErrors({});
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), otp: otp.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "OTP verification failed");
-      }
-      setInfo("");
-      setErrors({});
-      setStep(3);
-    } catch (err) {
-      setErrors({ otp: err.message });
-    } finally {
-      setLoading(false);
+    if (!otpRecord || otpRecord.email !== email.trim().toLowerCase()) {
+      setErrors({ otp: "No OTP was requested for this email" });
+      return;
     }
+    if (otpRecord.expiresAt < Date.now()) {
+      setOtpRecord(null);
+      setErrors({ otp: "OTP has expired. Please request a new one." });
+      return;
+    }
+    if (otpRecord.code !== otp.trim()) {
+      setErrors({ otp: "Incorrect OTP. Please try again." });
+      return;
+    }
+
+    setInfo("");
+    setErrors({});
+    setStep(3);
   };
 
   const handlePasswordSubmit = (e) => {

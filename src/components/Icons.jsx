@@ -10,48 +10,6 @@ export const CoffeeIcon = ({ className, size = 24 }) => (
   </svg>
 );
 
-export const ColdIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M12 2V22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M6 8L12 4L18 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M6 16L12 20L18 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M8 5L12 2L16 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M8 19L12 22L16 19" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-export const CaramelIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M8 12H16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M10 8L12 6L14 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M10 16L12 18L14 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-export const ChocolateIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M4 10H20" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M4 14H20" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M10 4V20" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M14 4V20" stroke="currentColor" strokeWidth="1.5" />
-  </svg>
-);
-
-export const FlowerIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="12" cy="4" r="2" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="12" cy="16" r="2" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="7" cy="7" r="2" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="17" cy="7" r="2" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="7" cy="13" r="2" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="17" cy="13" r="2" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M12 19V22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-);
-
 export const BakeryIcon = ({ className, size = 24 }) => (
   <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M4 12C4 7.58 7.58 4 12 4C16.42 4 20 7.58 20 12" stroke="currentColor" strokeWidth="1.5" />
@@ -59,34 +17,6 @@ export const BakeryIcon = ({ className, size = 24 }) => (
     <path d="M8 12L10 7L12 12L14 7L16 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M6 12V14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     <path d="M18 12V14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-);
-
-export const PastryIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M4 12C4 7.58 7.58 4 12 4C16.42 4 20 7.58 20 12" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M4 12H20V16C20 18.21 18.21 20 16 20H8C5.79 20 4 18.21 4 16V12Z" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M12 4V8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M9 5L10 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M15 5L14 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-);
-
-export const MuffinIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M5 12L7 5H17L19 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M4 12H20V16C20 18.21 18.21 20 16 20H8C5.79 20 4 18.21 4 16V12Z" stroke="currentColor" strokeWidth="1.5" />
-    <circle cx="10" cy="9" r="1.5" fill="currentColor" />
-    <circle cx="14" cy="9" r="1.5" fill="currentColor" />
-  </svg>
-);
-
-export const MilkIcon = ({ className, size = 24 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M8 4H16L18 10V20C18 21.1 17.1 22 16 22H8C6.9 22 6 21.1 6 20V10L8 4Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M6 10H18" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M10 14H14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M9 2L12 4L15 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
@@ -228,14 +158,6 @@ export const WarningIcon = ({ className, size = 20 }) => (
   </svg>
 );
 
-export const LogInIcon = ({ className, size = 22 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M15 3H19C20.1 3 21 3.9 21 5V19C21 20.1 20.1 21 19 21H15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M10 17L15 12L10 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M15 12H3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-);
-
 export const UserIcon = ({ className, size = 22 }) => (
   <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.5" />
@@ -352,14 +274,5 @@ export const LockIcon = ({ className, size = 24 }) => (
 export const EditIcon = ({ className, size = 20 }) => (
   <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M17 3C17.46 2.54 18.04 2.32 18.63 2.32C19.22 2.32 19.8 2.54 20.26 3C20.72 3.46 20.94 4.04 20.94 4.63C20.94 5.22 20.72 5.8 20.26 6.26L7.5 19L3 20L4 15.5L16.74 3L17 3Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-export const GoogleIcon = ({ className, size = 18 }) => (
-  <svg className={className} width={size} height={size} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-    <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
-    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"/>
   </svg>
 );

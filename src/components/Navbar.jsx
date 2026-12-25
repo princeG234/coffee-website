@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { Coffee, ShoppingBag, User, LogIn, LogOut, Menu, X } from "lucide-react";
@@ -8,6 +8,7 @@ const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const { totalItems, clearCart } = useCart();
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const toggleMenu = () => setIsOpen(!isOpen);
   const closeMenu = () => setIsOpen(false);
@@ -16,7 +17,7 @@ const Navbar = () => {
     clearCart();
     logout();
     closeMenu();
-    window.location.href = "/";
+    navigate("/");
   };
 
   const navLinks = [
@@ -42,8 +43,53 @@ const linkClass = ({ isActive }) =>
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-cream/90 backdrop-blur-md border-b border-espresso/10 shadow-sm">
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 lg:h-20">
-          {/* Logo */}
+        {/* Mobile app top header (< lg) */}
+        <div className="flex lg:hidden items-center justify-between h-16">
+          <button
+            onClick={toggleMenu}
+            aria-label="Toggle navigation"
+            className="w-10 h-10 grid place-items-center rounded-full text-espresso bg-white/70 border border-espresso/10"
+          >
+            {isOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+
+          <Link to="/" onClick={closeMenu} className="flex flex-col items-center leading-none">
+            <span className="flex items-center gap-1.5 font-serif text-lg font-bold tracking-tight text-espresso">
+              <Coffee size={18} className="text-gold" strokeWidth={2.1} />
+              Brew <span className="text-gold">&amp;</span> Bliss
+            </span>
+            <span className="mt-0.5 text-[9px] font-semibold tracking-[0.24em] uppercase text-muted">
+              Coffee House
+            </span>
+          </Link>
+
+          <div className="flex items-center gap-1.5">
+            <NavLink
+              to={user ? "/profile" : "/login"}
+              onClick={closeMenu}
+              aria-label={user ? "Profile" : "Sign In"}
+              className="w-10 h-10 grid place-items-center rounded-full text-espresso bg-white/70 border border-espresso/10"
+            >
+              <User size={18} />
+            </NavLink>
+            <NavLink
+              to="/cart"
+              onClick={closeMenu}
+              aria-label="Cart"
+              className="relative w-10 h-10 grid place-items-center rounded-full text-espresso bg-white/70 border border-espresso/10"
+            >
+              <ShoppingBag size={18} />
+              {totalItems > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-gold text-espresso-dark text-[10px] font-bold grid place-items-center">
+                  {totalItems}
+                </span>
+              )}
+            </NavLink>
+          </div>
+        </div>
+
+        {/* Desktop header (lg+) */}
+        <div className="hidden lg:flex items-center justify-between h-20">
           <Link to="/" onClick={closeMenu} className="flex items-center gap-2.5 shrink-0">
             <span className="w-10 h-10 rounded-full bg-gold text-surface grid place-items-center shadow-md shadow-gold/30">
               <Coffee size={22} strokeWidth={1.8} />
@@ -53,8 +99,7 @@ const linkClass = ({ isActive }) =>
             </span>
           </Link>
 
-          {/* Desktop center nav */}
-          <div className=" hidden lg:flex items-center gap-1 bg-white/60 border border-espresso/10 rounded-full p-1 backdrop-blur-sm">
+          <div className="flex items-center gap-1 bg-white/60 border border-espresso/10 rounded-full p-1 backdrop-blur-sm">
             {navLinks.map((link) => (
               <NavLink key={link.to} to={link.to} end={link.end} onClick={closeMenu} className={linkClass}>
                 {link.label}
@@ -62,8 +107,7 @@ const linkClass = ({ isActive }) =>
             ))}
           </div>
 
-          {/* Desktop right actions */}
-          <div className=" hidden lg:flex items-center gap-3">
+          <div className="flex items-center gap-3">
             {user ? (
               <>
                 <NavLink
@@ -116,15 +160,6 @@ const linkClass = ({ isActive }) =>
               <span>Cart</span>
             </NavLink>
           </div>
-
-          {/* Mobile toggle */}
-          <button
-            onClick={toggleMenu}
-            aria-label="Toggle navigation"
-            className="lg:hidden w-11 h-11 grid place-items-center rounded-full text-espresso bg-white/60 border border-espresso/10"
-          >
-            {isOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
         </div>
       </nav>
 

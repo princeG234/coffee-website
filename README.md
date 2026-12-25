@@ -70,7 +70,7 @@ The backend server runs on `http://localhost:5000`.
 *(Optional)* Configure SMTP in `backend/.env` for real Gmail OTPs:
 ```env
 PORT=5000
-ADMIN_SECRET_KEY=brewbliss_secret_admin_2026
+ADMIN_SECRET_KEY=your_strong_admin_secret_key
 SMTP_USER=your_email@gmail.com
 SMTP_PASS=your_16_char_google_app_password
 ```
@@ -88,7 +88,7 @@ The React frontend runs on `http://localhost:3000`.
 ## 🔑 Admin Access
 To view real-time orders in the Admin panel:
 1. Navigate to `http://localhost:3000/admin`
-2. Enter the Admin Secret Key: `brewbliss_secret_admin_2026`
+2. Enter the `ADMIN_SECRET_KEY` configured in `backend/.env` (or Vercel Environment Variables)
 3. Click **Unlock Dashboard**
 
 ---

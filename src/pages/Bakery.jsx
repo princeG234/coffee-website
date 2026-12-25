@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -16,36 +16,15 @@ const categories = [
 ];
 
 const Bakery = () => {
-  const [items, setItems] = useState(
-    FALLBACK_ITEMS.filter((item) => item.category === "bakery" || item.category === "pastry")
+  const items = FALLBACK_ITEMS.filter(
+    (item) => item.category === "bakery" || item.category === "pastry"
   );
-  const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState("all");
   const [addedItems, setAddedItems] = useState({});
   const { addItem, items: cartItems } = useCart();
   const { user, favorites, addFavorite, removeFavorite } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-
-  useEffect(() => {
-    const fetchBakery = async () => {
-      try {
-        const res = await fetch("/api/menu");
-        const result = await res.json();
-        if (result.success && result.data.length > 0) {
-          const baked = result.data.filter(
-            (item) => item.category === "bakery" || item.category === "pastry"
-          );
-          if (baked.length > 0) setItems(baked);
-        }
-      } catch (err) {
-        console.warn("API fetch failed, using fallback data:", err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchBakery();
-  }, []);
 
   const filtered =
     activeCategory === "all"
@@ -130,13 +109,8 @@ const Bakery = () => {
             ))}
           </div>
 
-          {loading ? (
-            <div className="bakery-empty">
-              <p>Loading our bakery...</p>
-            </div>
-          ) : (
-            <div className="bakery-grid">
-              {filtered.map((item) => (
+          <div className="bakery-grid">
+            {filtered.map((item) => (
                 <div key={item.id} className="bakery-card">
                   <div className="bakery-card-image">
                     <Link to={`/menu/${item.id}`} className="bakery-card-image-link">
@@ -175,10 +149,9 @@ const Bakery = () => {
                   </div>
                 </div>
               ))}
-            </div>
-          )}
+          </div>
 
-          {!loading && filtered.length === 0 && (
+          {filtered.length === 0 && (
             <div className="bakery-empty">
               <p>No items in this category yet. Coming soon!</p>
             </div>

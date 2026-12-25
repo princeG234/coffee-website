@@ -39,8 +39,7 @@ const Profile = () => {
   const handleLogout = () => {
     clearCart();
     logout();
-    // Full reload so the site restarts in a clean guest state
-    window.location.href = "/";
+    navigate("/");
   };
 
   const handleAddFavoriteToCart = (item) => {
