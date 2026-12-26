@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { BagIcon, TruckIcon, UserIcon, LocationIcon, ClockIcon, CreditCardIcon } from "../components/Icons";
 import { formatINRValue, paymentLabel, formatDateTime } from "../utils/format";
 import SectionHeader from "../components/SectionHeader";
-import { getLocalOrders, updateLocalOrderStatus } from "../utils/localStore";
 
 const STATUS_CLASSES = {
   confirmed: "confirmed",
@@ -14,27 +14,112 @@ const STATUS_CLASSES = {
 
 const Admin = () => {
   const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
+  const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem("brewbliss_admin_key") || "");
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [inputKey, setInputKey] = useState("");
+  const [keyError, setKeyError] = useState("");
+  const [verifying, setVerifying] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState("");
 
-  useEffect(() => {
-    setOrders(getLocalOrders());
-  }, []);
-
-  const handleRefresh = () => {
-    setOrders(getLocalOrders());
+  const fetchOrders = async (key) => {
+    try {
+      setLoading(true);
+      setError("");
+      const res = await fetch("/api/orders", {
+        headers: {
+          "X-Admin-Key": key,
+        },
+      });
+      const data = await res.json();
+      if (res.status === 403 || res.status === 503) {
+        setIsUnlocked(false);
+        sessionStorage.removeItem("brewbliss_admin_key");
+        setError(data.message || "Invalid Admin Secret Key. Access Denied.");
+        return false;
+      }
+      if (data.success) {
+        setOrders(data.data);
+        setIsUnlocked(true);
+        sessionStorage.setItem("brewbliss_admin_key", key);
+        return true;
+      } else {
+        setError(data.message || "Failed to load orders");
+        return false;
+      }
+    } catch {
+      setError("Could not connect to the server. Make sure the backend is running.");
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleStatusChange = (orderId, nextStatus) => {
+  useEffect(() => {
+    if (adminKey) {
+      fetchOrders(adminKey);
+    } else {
+      setLoading(false);
+    }
+  }, [adminKey]);
+
+  const handleUnlock = async (e) => {
+    e.preventDefault();
+    if (!inputKey.trim()) {
+      setKeyError("Please enter the Admin Secret Key");
+      return;
+    }
+    setVerifying(true);
+    setKeyError("");
+    const success = await fetchOrders(inputKey.trim());
+    if (success) {
+      setAdminKey(inputKey.trim());
+      setInputKey("");
+    } else {
+      setKeyError("Invalid Secret Key. Access denied.");
+    }
+    setVerifying(false);
+  };
+
+  const handleLock = () => {
+    sessionStorage.removeItem("brewbliss_admin_key");
+    setAdminKey("");
+    setIsUnlocked(false);
+    setOrders([]);
+  };
+
+  const handleStatusChange = async (orderId, nextStatus) => {
     if (!orderId) return;
     setUpdatingOrderId(orderId);
-    const updated = updateLocalOrderStatus(orderId, nextStatus);
-    if (updated) {
+    setError("");
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Key": adminKey,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (res.status === 403 || res.status === 503) {
+        handleLock();
+        setError(data.message || "Session expired or invalid Admin Secret Key.");
+        return;
+      }
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to update order status");
+      }
       setOrders((prev) =>
-        prev.map((o) => (o.orderId === orderId ? { ...o, status: updated.status } : o))
+        prev.map((o) => (o.orderId === orderId ? { ...o, status: data.data.status } : o))
       );
+    } catch (err) {
+      setError(err.message || "Could not update order status.");
+    } finally {
+      setUpdatingOrderId("");
     }
-    setUpdatingOrderId("");
   };
 
   const filteredOrders =
@@ -48,44 +133,141 @@ const Admin = () => {
         <SectionHeader
           subtitle="Admin Dashboard"
           title="Order Management"
-          desc="Monitor all incoming orders stored in this browser"
+          desc="Monitor all incoming orders in real-time"
         />
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "0.75rem",
-            background: "rgba(184, 115, 51, 0.08)",
-            border: "1px solid rgba(184, 115, 51, 0.2)",
-            padding: "0.75rem 1.25rem",
-            borderRadius: "12px",
-            marginBottom: "2rem",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <span style={{ color: "#28a745", fontWeight: "bold" }}>●</span>
-            <span style={{ fontSize: "0.92rem", fontWeight: "600", color: "var(--text, #3a2a25)" }}>
-              Standalone Frontend Mode (Local Browser Storage)
-            </span>
-          </div>
-          <button
-            onClick={handleRefresh}
+        {!isUnlocked ? (
+          <div
             style={{
-              background: "transparent",
-              border: "1px solid var(--border, #ccc)",
-              padding: "0.4rem 0.9rem",
-              borderRadius: "8px",
-              cursor: "pointer",
-              fontSize: "0.85rem",
-              fontWeight: "600",
+              maxWidth: "460px",
+              margin: "3rem auto",
+              padding: "2.5rem",
+              background: "var(--surface, #fff)",
+              borderRadius: "16px",
+              border: "1px solid var(--border, #e5c9a8)",
+              boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+              textAlign: "center",
             }}
           >
-            Refresh Orders
-          </button>
-        </div>
+            <div
+              style={{
+                width: "64px",
+                height: "64px",
+                borderRadius: "50%",
+                background: "rgba(184, 115, 51, 0.12)",
+                color: "var(--primary, #b87333)",
+                display: "grid",
+                placeItems: "center",
+                margin: "0 auto 1.5rem",
+                fontSize: "28px",
+              }}
+            >
+              🔒
+            </div>
+            <h3 style={{ margin: "0 0 0.5rem", color: "var(--text, #3a2a25)" }}>
+              Admin Authorization Required
+            </h3>
+            <p
+              style={{
+                color: "var(--text-muted, #7a6b63)",
+                fontSize: "0.92rem",
+                marginBottom: "1.5rem",
+                lineHeight: "1.5",
+              }}
+            >
+              To protect customer data and order details, please enter the Admin Secret Key.
+            </p>
+
+            <form onSubmit={handleUnlock} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+              <input
+                type="password"
+                placeholder="Enter Admin Secret Key"
+                value={inputKey}
+                onChange={(e) => setInputKey(e.target.value)}
+                style={{
+                  padding: "0.85rem 1rem",
+                  borderRadius: "10px",
+                  border: "1px solid var(--border, #d1c1b1)",
+                  fontSize: "1rem",
+                  outline: "none",
+                  textAlign: "center",
+                  letterSpacing: "1px",
+                }}
+              />
+              {keyError && (
+                <div
+                  style={{
+                    color: "#d9534f",
+                    fontSize: "0.85rem",
+                    fontWeight: "500",
+                  }}
+                >
+                  {keyError}
+                </div>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={verifying}
+                style={{ padding: "0.85rem", fontSize: "1rem", fontWeight: "600" }}
+              >
+                {verifying ? "Verifying..." : "Unlock Dashboard 🔓"}
+              </button>
+            </form>
+          </div>
+        ) : (
+          <>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "0.75rem",
+                background: "rgba(184, 115, 51, 0.08)",
+                border: "1px solid rgba(184, 115, 51, 0.2)",
+                padding: "0.75rem 1.25rem",
+                borderRadius: "12px",
+                marginBottom: "2rem",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ color: "#28a745", fontWeight: "bold" }}>●</span>
+                <span style={{ fontSize: "0.92rem", fontWeight: "600", color: "var(--text, #3a2a25)" }}>
+                  Admin Authenticated &amp; Secure Session Active
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <button
+                  onClick={() => fetchOrders(adminKey)}
+                  style={{
+                    background: "transparent",
+                    border: "1px solid var(--border, #ccc)",
+                    padding: "0.4rem 0.9rem",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  Refresh Orders
+                </button>
+                <button
+                  onClick={handleLock}
+                  style={{
+                    background: "transparent",
+                    border: "1px solid var(--border, #ccc)",
+                    padding: "0.4rem 0.9rem",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  Lock Dashboard 🔒
+                </button>
+              </div>
+            </div>
 
             {/* Stats */}
             <div className="admin-stats">
@@ -131,16 +313,31 @@ const Admin = () => {
           ))}
         </div>
 
-        {filteredOrders.length === 0 && (
+        {loading && (
+          <div className="admin-empty">
+            <p>Loading orders...</p>
+          </div>
+        )}
+
+        {error && (
+          <div className="admin-empty">
+            <p>{error}</p>
+            <Link to="/menu" className="btn btn-primary">
+              Back to Store
+            </Link>
+          </div>
+        )}
+
+        {!loading && !error && filteredOrders.length === 0 && (
           <div className="admin-empty">
             <BagIcon size={48} />
             <h3>No orders found</h3>
-            <p>New orders placed on the checkout page will appear here instantly.</p>
+            <p>New orders placed on the checkout page will appear here in real-time.</p>
           </div>
         )}
 
         {/* Orders List */}
-        {filteredOrders.length > 0 && (
+        {!loading && !error && filteredOrders.length > 0 && (
           <div className="admin-orders">
             {filteredOrders.map((order) => (
               <div key={order.orderId || order.id} className="admin-order">
@@ -241,6 +438,8 @@ const Admin = () => {
               </div>
             ))}
           </div>
+        )}
+          </>
         )}
       </div>
     </section>

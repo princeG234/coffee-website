@@ -2,7 +2,6 @@ import { useState } from "react";
 import { LocationIcon, PhoneIcon, EmailIcon, ClockIcon, MapIcon, CheckIcon, WarningIcon } from "../components/Icons";
 import SectionHeader from "../components/SectionHeader";
 import { CAFE_INFO } from "../data/cafeInfo";
-import { saveLocalMessage, sanitizeText } from "../utils/localStore";
 
 const infoCards = [
   { icon: LocationIcon, title: "Visit Us", lines: CAFE_INFO.addressLines },
@@ -22,7 +21,7 @@ const Contact = () => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setFeedback("");
@@ -36,19 +35,21 @@ const Contact = () => {
     }
     setLoading(true);
     try {
-      saveLocalMessage({
-        id: Date.now(),
-        name: sanitizeText(form.name),
-        email: sanitizeText(form.email).toLowerCase(),
-        message: sanitizeText(form.message),
-        createdAt: new Date().toISOString(),
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
       });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to send your message.");
+      }
       setSubmitted(true);
-      setFeedback("Message saved locally! (Standalone frontend mode)");
+      setFeedback(result.message || "Message sent successfully!");
       setForm({ name: "", email: "", message: "" });
       setTimeout(() => setSubmitted(false), 5000);
-    } catch {
-      setError("Something went wrong. Please try again later.");
+    } catch (err) {
+      setError(err.message || "Something went wrong. Please try again later.");
     } finally {
       setLoading(false);
     }

@@ -21,14 +21,32 @@ const ProductDetail = () => {
   const [selectedIngredients, setSelectedIngredients] = useState([]);
 
   useEffect(() => {
-    const found = FALLBACK_ITEMS.find((i) => i.id === parseInt(id, 10));
-    if (found) {
-      setItem(found);
-      setSelectedIngredients(found.ingredients || []);
-    } else {
-      setItem(null);
-    }
-    setLoading(false);
+    const fetchItem = async () => {
+      try {
+        const res = await fetch("/api/menu");
+        const result = await res.json();
+        if (result.success && Array.isArray(result.data) && result.data.length > 0) {
+          const found = result.data.find((i) => i.id === parseInt(id, 10));
+          if (found) {
+            setItem(found);
+            setSelectedIngredients(found.ingredients || []);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {
+        // Fallback below
+      }
+      const found = FALLBACK_ITEMS.find((i) => i.id === parseInt(id, 10));
+      if (found) {
+        setItem(found);
+        setSelectedIngredients(found.ingredients || []);
+      } else {
+        setItem(null);
+      }
+      setLoading(false);
+    };
+    fetchItem();
   }, [id]);
 
   const isFavorite = item ? favorites.some((fav) => fav.id === item.id) : false;

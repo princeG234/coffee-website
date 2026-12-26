@@ -27,6 +27,7 @@ const Menu = () => {
   const initialCat = searchParams.get("category") || "all";
   const initialQuery = searchParams.get("q") || "";
 
+  const [menuItems, setMenuItems] = useState(FALLBACK_ITEMS);
   const [activeCategory, setActiveCategory] = useState(
     categories.some((c) => c.id === initialCat) ? initialCat : "all"
   );
@@ -36,6 +37,21 @@ const Menu = () => {
   const { user, favorites, addFavorite, removeFavorite } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    const fetchMenu = async () => {
+      try {
+        const res = await fetch("/api/menu");
+        const result = await res.json();
+        if (result.success && Array.isArray(result.data) && result.data.length > 0) {
+          setMenuItems(result.data);
+        }
+      } catch {
+        // Fallback data already populated
+      }
+    };
+    fetchMenu();
+  }, []);
 
   useEffect(() => {
     const paramCat = searchParams.get("category") || "all";
@@ -52,7 +68,7 @@ const Menu = () => {
     setSearchParams(next, { replace: true });
   };
 
-  const filtered = FALLBACK_ITEMS.filter((item) => {
+  const filtered = menuItems.filter((item) => {
     const matchesCat = activeCategory === "all" || item.category === activeCategory;
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =

@@ -19,7 +19,6 @@ import {
 import ProductImage from "../components/ProductImage";
 import { formatINR, usdToINR, formatINRValue, formatDateFromNow } from "../utils/format";
 import SectionHeader from "../components/SectionHeader";
-import { saveLocalOrder, generateOrderId, sanitizeText } from "../utils/localStore";
 
 const PAYMENT_METHODS = [
   { id: "cod", label: "Cash on Delivery", icon: CashIcon },
@@ -189,84 +188,80 @@ const Checkout = () => {
 
     setLoading(true);
     try {
-      const verifiedItems = items.map((i) => ({
-        id: i.id,
-        name: sanitizeText(i.name),
-        desc: sanitizeText(i.desc),
-        price: Math.round(usdToINR(i.price) * 100) / 100,
-        emoji: i.emoji,
-        image: i.image,
-        quantity: Math.max(1, Number(i.quantity) || 1),
-        selectedIngredients: Array.isArray(i.selectedIngredients) ? i.selectedIngredients : [],
-      }));
-
-      const newOrder = {
-        orderId: generateOrderId(),
-        customer: {
-          name: sanitizeText(address.name),
-          phone: sanitizeText(address.phone),
-          email: sanitizeText(user?.email || "").toLowerCase(),
-        },
+      const payload = {
+        customer: { name: address.name, phone: address.phone, email: user?.email || "" },
         address: {
-          house: sanitizeText(address.house),
-          area: sanitizeText(address.area),
-          city: sanitizeText(address.city),
-          state: sanitizeText(address.state),
-          pincode: sanitizeText(address.pincode),
+          house: address.house,
+          area: address.area,
+          city: address.city,
+          state: address.state,
+          pincode: address.pincode,
         },
-        items: verifiedItems,
+        items: items.map((i) => ({
+          id: i.id,
+          name: i.name,
+          desc: i.desc,
+          price: i.price,
+          emoji: i.emoji,
+          image: i.image,
+          quantity: i.quantity,
+          selectedIngredients: i.selectedIngredients || [],
+        })),
         payment: {
           method: paymentMethod,
           details:
             paymentMethod === "upi"
               ? {
                 mode: upiMode === "qr" ? "QR Scan & Pay" : "UPI Collect",
-                upiId: sanitizeText(upiMode === "id" ? upiId : "brewbliss@upi"),
-                utr: sanitizeText(upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`),
+                upiId: upiMode === "id" ? upiId : "brewbliss@upi",
+                utr: upiUtr.trim() || `TEST-UPI-${Math.floor(100000 + Math.random() * 900000)}`,
               }
               : paymentMethod === "card"
-                ? {
-                  last4: sanitizeText(card.number.replace(/\s/g, "").slice(-4)).slice(-4),
-                  name: sanitizeText(card.name),
-                }
+                ? { last4: card.number.replace(/\s/g, "").slice(-4), name: card.name }
                 : paymentMethod === "netbanking"
-                  ? sanitizeText(bankName)
+                  ? bankName
                   : paymentMethod === "wallet"
-                    ? sanitizeText(walletName)
+                    ? walletName
                     : "Pay on delivery",
         },
         delivery: {
           type: delivery,
-          label: sanitizeText(DELIVERY_OPTIONS.find((d) => d.id === delivery)?.label || ""),
+          label: DELIVERY_OPTIONS.find((d) => d.id === delivery)?.label,
           expectedDate: deliveryDate,
           fee: effectiveDeliveryFee,
         },
         coupon: appliedCoupon ? { code: appliedCoupon.code } : null,
-        notes: sanitizeText(notes),
+        notes: notes.trim(),
         subtotal: subtotalINR,
         deliveryFee: effectiveDeliveryFee,
         discount: discountAmount,
         gst,
         total,
-        status: "confirmed",
-        createdAt: new Date().toISOString(),
       };
 
-      saveLocalOrder(newOrder);
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to place order");
+      }
 
       if (user) {
         addOrder({
-          id: newOrder.orderId,
-          orderId: newOrder.orderId,
+          id: data.data.orderId,
+          orderId: data.data.orderId,
           items: items.map((i) => i.name),
-          total: newOrder.total,
+          total: data.data.total ?? total,
           date: new Date().toLocaleDateString("en-IN"),
-          status: newOrder.status,
+          status: data.data.status || "confirmed",
         });
       }
 
       clearCart();
-      navigate("/order-success", { state: { order: newOrder } });
+      navigate("/order-success", { state: { order: data.data } });
     } catch (err) {
       setSubmitError(err.message || "Something went wrong. Please try again.");
     } finally {

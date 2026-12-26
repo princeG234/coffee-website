@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -16,8 +16,8 @@ const categories = [
 ];
 
 const Bakery = () => {
-  const items = FALLBACK_ITEMS.filter(
-    (item) => item.category === "bakery" || item.category === "pastry"
+  const [items, setItems] = useState(
+    FALLBACK_ITEMS.filter((item) => item.category === "bakery" || item.category === "pastry")
   );
   const [activeCategory, setActiveCategory] = useState("all");
   const [addedItems, setAddedItems] = useState({});
@@ -25,6 +25,24 @@ const Bakery = () => {
   const { user, favorites, addFavorite, removeFavorite } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    const fetchBakery = async () => {
+      try {
+        const res = await fetch("/api/menu");
+        const result = await res.json();
+        if (result.success && Array.isArray(result.data) && result.data.length > 0) {
+          const baked = result.data.filter(
+            (item) => item.category === "bakery" || item.category === "pastry"
+          );
+          if (baked.length > 0) setItems(baked);
+        }
+      } catch {
+        // Fallback data already populated
+      }
+    };
+    fetchBakery();
+  }, []);
 
   const filtered =
     activeCategory === "all"
