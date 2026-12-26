@@ -11,6 +11,7 @@ fs.copyFileSync(path.join(__dirname, 'data.json'), tempDataFile);
 
 process.env.DATA_FILE = tempDataFile;
 process.env.ADMIN_SECRET_KEY = 'test_strong_admin_key_123';
+process.env.SESSION_SECRET = 'test_strong_session_secret_456';
 process.env.MONGODB_URI = '';
 process.env.SMTP_USER = '';
 process.env.SMTP_PASS = '';
@@ -20,12 +21,25 @@ const db = require('./db');
 
 let server;
 let baseUrl;
+let userCookie = '';
+
+const extractCookie = (res, cookieName) => {
+  const setCookies = typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie()
+    : [res.headers.get('set-cookie')].filter(Boolean);
+  for (const raw of setCookies) {
+    if (raw.startsWith(`${cookieName}=`)) {
+      return raw.split(';')[0];
+    }
+  }
+  return '';
+};
 
 const makeOrderPayload = (overrides = {}) => ({
   customer: {
     name: 'Test Customer',
     phone: '9876543210',
-    email: 'test@example.com',
+    email: 'buyer@example.com',
   },
   address: {
     house: '101 Bean Street',
@@ -43,6 +57,7 @@ const makeOrderPayload = (overrides = {}) => ({
 
 describe('Brew Bliss API Security Controls', () => {
   before(async () => {
+    db.resetMemoryCache();
     await db.initDB();
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -51,6 +66,20 @@ describe('Brew Bliss API Security Controls', () => {
         resolve();
       });
     });
+
+    // Register a verified test customer and capture HttpOnly session cookie
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Test Buyer',
+        email: 'buyer@example.com',
+        password: 'strongPass123',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    userCookie = extractCookie(regRes, 'bb_session');
+    assert.ok(userCookie.startsWith('bb_session='));
   });
 
   after(async () => {
@@ -66,6 +95,113 @@ describe('Brew Bliss API Security Controls', () => {
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.ok(res.headers.get('x-frame-options'));
     assert.equal(res.headers.get('x-powered-by'), null);
+  });
+
+  it('authenticates users with scrypt + HttpOnly cookie and never exposes passwordHash', async () => {
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: userCookie },
+    });
+    assert.equal(meRes.status, 200);
+    const meJson = await meRes.json();
+    assert.equal(meJson.data.user.email, 'buyer@example.com');
+    assert.equal(meJson.data.user.passwordHash, undefined);
+
+    const stored = await db.findUserByEmail('buyer@example.com');
+    assert.ok(stored.passwordHash.startsWith('scrypt:'));
+
+    const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@example.com', password: 'wrongPassword' }),
+    });
+    assert.equal(badLogin.status, 401);
+  });
+
+  it('rejects unauthenticated access to user orders and SVG avatar XSS payloads', async () => {
+    const unauthOrder = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(makeOrderPayload()),
+    });
+    assert.equal(unauthOrder.status, 401);
+
+    const svgAvatarRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: userCookie },
+      body: JSON.stringify({
+        avatar: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIj48L3N2Zz4=',
+      }),
+    });
+    assert.equal(svgAvatarRes.status, 400);
+  });
+
+  it('enforces single-use OTPs, attempt lockout, and server-verified password reset tokens', async () => {
+    const otpReq = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@example.com' }),
+    });
+    assert.equal(otpReq.status, 200);
+    const otpJson = await otpReq.json();
+    assert.ok(/^\d{6}$/.test(otpJson.demoOtp));
+
+    // Reject bogus reset token before verification
+    const bogusReset = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'buyer@example.com',
+        resetToken: 'fake-reset-token',
+        newPassword: 'hackedPassword123',
+      }),
+    });
+    assert.equal(bogusReset.status, 403);
+
+    // Verify OTP -> returns one-time resetToken and consumes OTP
+    const verifyRes = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@example.com', otp: otpJson.demoOtp }),
+    });
+    assert.equal(verifyRes.status, 200);
+    const verifyJson = await verifyRes.json();
+    assert.ok(verifyJson.resetToken);
+
+    // Reusing the same OTP must fail
+    const reuseOtp = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@example.com', otp: otpJson.demoOtp }),
+    });
+    assert.equal(reuseOtp.status, 400);
+
+    // Complete password reset using valid one-time resetToken
+    const resetRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'buyer@example.com',
+        resetToken: verifyJson.resetToken,
+        newPassword: 'newStrongPass456',
+      }),
+    });
+    assert.equal(resetRes.status, 200);
+
+    // Old password rejected, new password succeeds
+    const oldPassLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@example.com', password: 'strongPass123' }),
+    });
+    assert.equal(oldPassLogin.status, 401);
+
+    const newPassLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@example.com', password: 'newStrongPass456' }),
+    });
+    assert.equal(newPassLogin.status, 200);
+    userCookie = extractCookie(newPassLogin, 'bb_session');
   });
 
   it('blocks unauthenticated access to admin endpoints with 403', async () => {
@@ -88,17 +224,31 @@ describe('Brew Bliss API Security Controls', () => {
     assert.equal(res.status, 403);
   });
 
-  it('allows admin access only with valid x-admin-key header', async () => {
-    const res = await fetch(`${baseUrl}/api/orders`, {
+  it('supports HttpOnly admin session cookie login and x-admin-key header', async () => {
+    const loginRes = await fetch(`${baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'test_strong_admin_key_123' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const adminCookie = extractCookie(loginRes, 'bb_admin');
+    assert.ok(adminCookie.startsWith('bb_admin='));
+
+    const cookieOrdersRes = await fetch(`${baseUrl}/api/orders?limit=5`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert.equal(cookieOrdersRes.status, 200);
+
+    const headerRes = await fetch(`${baseUrl}/api/orders`, {
       headers: { 'x-admin-key': 'test_strong_admin_key_123' },
     });
-    assert.equal(res.status, 200);
-    const json = await res.json();
+    assert.equal(headerRes.status, 200);
+    const json = await headerRes.json();
     assert.equal(json.success, true);
     assert.ok(Array.isArray(json.data));
   });
 
-  it('fails closed with 503 in production when ADMIN_SECRET_KEY is missing', async () => {
+  it('fails closed with 503 when ADMIN_SECRET_KEY is missing', async () => {
     const prevNodeEnv = process.env.NODE_ENV;
     const prevAdminKey = process.env.ADMIN_SECRET_KEY;
     try {
@@ -130,14 +280,14 @@ describe('Brew Bliss API Security Controls', () => {
     );
   });
 
-  it('rejects client-side price tampering on POST /api/orders', async () => {
+  it('rejects client-side price tampering on authenticated POST /api/orders', async () => {
     const menuRes = await fetch(`${baseUrl}/api/menu`);
     const menuJson = await menuRes.json();
     const firstItem = menuJson.data[0];
 
     const res = await fetch(`${baseUrl}/api/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: userCookie },
       body: JSON.stringify(
         makeOrderPayload({
           items: [{ id: firstItem.id, quantity: 1 }],
@@ -151,14 +301,14 @@ describe('Brew Bliss API Security Controls', () => {
     assert.match(json.message, /Price mismatch/i);
   });
 
-  it('rejects invalid payment methods and masks sensitive card data', async () => {
+  it('rejects invalid payment methods, masks card data, and sanitizes selectedIngredients', async () => {
     const menuRes = await fetch(`${baseUrl}/api/menu`);
     const menuJson = await menuRes.json();
     const firstItem = menuJson.data[0];
 
     const badPayRes = await fetch(`${baseUrl}/api/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: userCookie },
       body: JSON.stringify(
         makeOrderPayload({
           items: [{ id: firstItem.id, quantity: 1 }],
@@ -170,10 +320,16 @@ describe('Brew Bliss API Security Controls', () => {
 
     const cardOrderRes = await fetch(`${baseUrl}/api/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: userCookie },
       body: JSON.stringify(
         makeOrderPayload({
-          items: [{ id: firstItem.id, quantity: 1 }],
+          items: [
+            {
+              id: firstItem.id,
+              quantity: 1,
+              selectedIngredients: ['<script>xss()</script>Oat Milk'],
+            },
+          ],
           payment: {
             method: 'card',
             details: {
@@ -194,6 +350,7 @@ describe('Brew Bliss API Security Controls', () => {
     assert.equal(saved.data.payment.details.cvv, undefined);
     assert.equal(saved.data.payment.details.name, 'Alice');
     assert.equal(saved.data.notes, 'alert(1)Deliver hot');
+    assert.deepEqual(saved.data.items[0].selectedIngredients, ['xss()Oat Milk']);
   });
 
   it('strips HTML/XSS tags on POST /api/contact', async () => {

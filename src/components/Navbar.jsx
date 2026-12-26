@@ -13,9 +13,9 @@ const Navbar = () => {
   const toggleMenu = () => setIsOpen(!isOpen);
   const closeMenu = () => setIsOpen(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     clearCart();
-    logout();
+    await logout();
     closeMenu();
     navigate("/");
   };

@@ -82,7 +82,7 @@ const Register = () => {
     }
 
     try {
-      register(formData.name, formData.email, formData.password);
+      await register(formData.name, formData.email, formData.password);
       const from = location.state?.from || (totalItems > 0 ? "/cart" : "/profile");
       navigate(from, { replace: true });
     } catch (err) {

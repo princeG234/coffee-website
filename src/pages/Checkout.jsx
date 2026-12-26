@@ -241,6 +241,7 @@ const Checkout = () => {
 
       const res = await fetch("/api/orders", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -546,14 +547,27 @@ const Checkout = () => {
                   {upiMode === "qr" ? (
                     <div style={{ background: "#faf5ee", border: "1px solid #ebd9c2", borderRadius: "12px", padding: "16px", textAlign: "center" }}>
                       <p style={{ margin: "0 0 10px", fontSize: "0.9rem", color: "#5c4033", fontWeight: "600" }}>
-                        Scan using Google Pay, PhonePe, Paytm, or BHIM:
+                        Pay via Google Pay, PhonePe, Paytm, or BHIM:
                       </p>
-                      <div style={{ display: "inline-block", padding: "10px", background: "#ffffff", borderRadius: "10px", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-                        <img
-                          src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=brewbliss@upi&pn=Brew%20Bliss%20Cafe&am=${total}&cu=INR&tn=BrewBlissOrder`)}&color=3a2a25&bgcolor=ffffff`}
-                          alt="Brew Bliss UPI QR Code"
-                          style={{ width: "160px", height: "160px", display: "block" }}
-                        />
+                      <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "8px", padding: "14px 20px", background: "#ffffff", borderRadius: "12px", border: "1px solid #ebd9c2", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
+                        <WalletIcon size={32} />
+                        <span style={{ fontSize: "0.82rem", color: "#5c4033", fontWeight: "600" }}>
+                          UPI App Direct Pay (Demo)
+                        </span>
+                        <a
+                          href={`upi://pay?pa=brewbliss@upi&pn=Brew%20Bliss%20Cafe&am=${total}&cu=INR&tn=BrewBlissOrder`}
+                          style={{
+                            background: "#2B1A12",
+                            color: "#FBF6EE",
+                            padding: "6px 14px",
+                            borderRadius: "999px",
+                            fontSize: "0.8rem",
+                            fontWeight: "600",
+                            textDecoration: "none",
+                          }}
+                        >
+                          Open UPI App
+                        </a>
                       </div>
                       <div style={{ margin: "10px 0 4px", fontSize: "1.1rem", fontWeight: "800", color: "#3a2a25" }}>
                         Pay: {formatINRValue(total)}

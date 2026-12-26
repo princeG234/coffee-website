@@ -36,9 +36,9 @@ const Profile = () => {
   const [photoMsg, setPhotoMsg] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     clearCart();
-    logout();
+    await logout();
     navigate("/");
   };
 
@@ -51,9 +51,13 @@ const Profile = () => {
     navigate("/cart");
   };
 
-  const handleDeleteAccount = () => {
-    deleteAccount();
-    navigate("/register");
+  const handleDeleteAccount = async () => {
+    try {
+      await deleteAccount();
+      navigate("/register");
+    } catch (err) {
+      setErrors({ form: err.message });
+    }
   };
 
   const resizeImage = (file, maxSize = 200, quality = 0.8) => {
@@ -107,7 +111,7 @@ const Profile = () => {
 
     try {
       const resizedDataUrl = await resizeImage(file);
-      updateProfile({ avatar: resizedDataUrl });
+      await updateProfile({ avatar: resizedDataUrl });
       setPhotoMsg("Profile picture updated successfully!");
       setTimeout(() => setPhotoMsg(""), 4000);
     } catch {
@@ -147,17 +151,25 @@ const Profile = () => {
     return newErrors;
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
-    updateProfile({ name: formData.name.trim(), phone: formData.phone.trim(), location: formData.location.trim() });
-    setIsEditing(false);
-    setSuccessMsg("Your profile has been updated successfully!");
-    setTimeout(() => setSuccessMsg(""), 4000);
+    try {
+      await updateProfile({
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        location: formData.location.trim(),
+      });
+      setIsEditing(false);
+      setSuccessMsg("Your profile has been updated successfully!");
+      setTimeout(() => setSuccessMsg(""), 4000);
+    } catch (err) {
+      setErrors({ name: err.message });
+    }
   };
 
   if (!user) {

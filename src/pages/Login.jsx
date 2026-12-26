@@ -12,6 +12,7 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -34,19 +35,22 @@ const Login = () => {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
+    setSubmitting(true);
     try {
-      login(formData.email, formData.password);
+      await login(formData.email, formData.password);
       const from = location.state?.from || (totalItems > 0 ? "/cart" : "/profile");
       navigate(from, { replace: true });
     } catch (err) {
       setErrors({ form: err.message });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -118,8 +122,8 @@ const Login = () => {
 
               {errors.form && <div className="auth-error">{errors.form}</div>}
 
-              <button type="submit" className="btn btn-primary auth-submit">
-                Sign In
+              <button type="submit" className="btn btn-primary auth-submit" disabled={submitting}>
+                {submitting ? "Signing In..." : "Sign In"}
               </button>
             </form>
 

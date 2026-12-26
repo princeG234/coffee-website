@@ -6,16 +6,6 @@ const CartContext = createContext();
 
 const CART_STORAGE_KEY = "brewbliss_cart";
 
-// Immediately clean up any stale legacy guest cart if user is not logged in
-try {
-  const savedUserStr = localStorage.getItem("brewbliss_user");
-  if (!savedUserStr) {
-    localStorage.removeItem(CART_STORAGE_KEY);
-  }
-} catch {
-  // Ignore
-}
-
 export const generateItemKey = (item) => {
   if (!item) return "item_default";
   const base = item.id;
@@ -50,21 +40,9 @@ export const sanitizeCartItems = (rawItems) => {
 
 const loadInitialCart = () => {
   try {
-    const savedUserStr = localStorage.getItem("brewbliss_user");
-    const userEmail = savedUserStr ? JSON.parse(savedUserStr)?.email : null;
-    if (userEmail) {
-      // Logged in user: load their personalized saved cart
-      const saved = localStorage.getItem(`brewbliss_cart_${userEmail}`);
-      if (saved) {
-        return sanitizeCartItems(JSON.parse(saved));
-      }
-    } else {
-      // Guest: clear any persistent storage so default items NEVER appear
-      localStorage.removeItem(CART_STORAGE_KEY);
-      const guestSaved = sessionStorage.getItem(CART_STORAGE_KEY);
-      if (guestSaved) {
-        return sanitizeCartItems(JSON.parse(guestSaved));
-      }
+    const guestSaved = sessionStorage.getItem(CART_STORAGE_KEY);
+    if (guestSaved) {
+      return sanitizeCartItems(JSON.parse(guestSaved));
     }
   } catch {
     // Ignore parse errors
@@ -207,15 +185,13 @@ export const CartProvider = ({ children }) => {
     try {
       localStorage.removeItem(CART_STORAGE_KEY);
       sessionStorage.removeItem(CART_STORAGE_KEY);
-      const savedUserStr = localStorage.getItem("brewbliss_user");
-      const userEmail = savedUserStr ? JSON.parse(savedUserStr)?.email : null;
-      if (userEmail) {
-        localStorage.removeItem(`brewbliss_cart_${userEmail}`);
+      if (currentEmail) {
+        localStorage.removeItem(`brewbliss_cart_${currentEmail}`);
       }
     } catch {
       // Ignore
     }
-  }, []);
+  }, [currentEmail]);
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce(

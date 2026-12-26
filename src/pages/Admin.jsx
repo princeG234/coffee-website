@@ -17,33 +17,35 @@ const Admin = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
-  const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem("brewbliss_admin_key") || "");
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [inputKey, setInputKey] = useState("");
   const [keyError, setKeyError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState("");
 
-  const fetchOrders = async (key) => {
+  // Remove any legacy secret key from browser sessionStorage
+  try {
+    sessionStorage.removeItem("brewbliss_admin_key");
+  } catch {
+    // Ignore
+  }
+
+  const fetchOrders = async () => {
     try {
       setLoading(true);
       setError("");
       const res = await fetch("/api/orders", {
-        headers: {
-          "X-Admin-Key": key,
-        },
+        credentials: "include",
       });
       const data = await res.json();
       if (res.status === 403 || res.status === 503) {
         setIsUnlocked(false);
-        sessionStorage.removeItem("brewbliss_admin_key");
-        setError(data.message || "Invalid Admin Secret Key. Access Denied.");
+        setError(data.message || "Admin authentication required.");
         return false;
       }
       if (data.success) {
         setOrders(data.data);
         setIsUnlocked(true);
-        sessionStorage.setItem("brewbliss_admin_key", key);
         return true;
       } else {
         setError(data.message || "Failed to load orders");
@@ -58,12 +60,23 @@ const Admin = () => {
   };
 
   useEffect(() => {
-    if (adminKey) {
-      fetchOrders(adminKey);
-    } else {
-      setLoading(false);
-    }
-  }, [adminKey]);
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/session", { credentials: "include" });
+        if (active && res.ok) {
+          await fetchOrders();
+          return;
+        }
+      } catch {
+        // Not unlocked
+      }
+      if (active) setLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleUnlock = async (e) => {
     e.preventDefault();
@@ -73,19 +86,36 @@ const Admin = () => {
     }
     setVerifying(true);
     setKeyError("");
-    const success = await fetchOrders(inputKey.trim());
-    if (success) {
-      setAdminKey(inputKey.trim());
+    try {
+      const loginRes = await fetch("/api/admin/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: inputKey.trim() }),
+      });
+      const loginData = await loginRes.json().catch(() => ({}));
+      if (!loginRes.ok || !loginData.success) {
+        setKeyError(loginData.message || "Invalid Secret Key. Access denied.");
+        return;
+      }
       setInputKey("");
-    } else {
-      setKeyError("Invalid Secret Key. Access denied.");
+      await fetchOrders();
+    } catch {
+      setKeyError("Could not reach the server. Please try again.");
+    } finally {
+      setVerifying(false);
     }
-    setVerifying(false);
   };
 
-  const handleLock = () => {
-    sessionStorage.removeItem("brewbliss_admin_key");
-    setAdminKey("");
+  const handleLock = async () => {
+    try {
+      await fetch("/api/admin/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // Ignore
+    }
     setIsUnlocked(false);
     setOrders([]);
   };
@@ -97,15 +127,15 @@ const Admin = () => {
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
         method: "PATCH",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          "X-Admin-Key": adminKey,
         },
         body: JSON.stringify({ status: nextStatus }),
       });
       const data = await res.json();
       if (res.status === 403 || res.status === 503) {
-        handleLock();
+        await handleLock();
         setError(data.message || "Session expired or invalid Admin Secret Key.");
         return;
       }
@@ -239,7 +269,7 @@ const Admin = () => {
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                 <button
-                  onClick={() => fetchOrders(adminKey)}
+                  onClick={fetchOrders}
                   style={{
                     background: "transparent",
                     border: "1px solid var(--border, #ccc)",

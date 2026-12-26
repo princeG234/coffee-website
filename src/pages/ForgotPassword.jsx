@@ -4,12 +4,13 @@ import { CoffeeIcon, EmailIcon } from "../components/Icons";
 import { useAuth } from "../context/AuthContext";
 
 const ForgotPassword = () => {
-  const { isEmailRegistered, resetPassword } = useAuth();
+  const { resetPassword } = useAuth();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1); // 1 = email, 2 = OTP verify, 3 = new password, 4 = done
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -32,16 +33,12 @@ const ForgotPassword = () => {
       return;
     }
 
-    if (!isEmailRegistered(email.trim())) {
-      setErrors({ email: "No account found with this email address" });
-      return;
-    }
-
     setErrors({});
     setLoading(true);
     try {
       const res = await fetch("/api/auth/request-otp", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
@@ -53,7 +50,7 @@ const ForgotPassword = () => {
       setIsRealEmail(Boolean(data.isRealEmailSent));
       if (data.isRealEmailSent) {
         setInfo(
-          "We've sent a 6-digit OTP to " + email.trim() + ". Please check your inbox and enter the code below."
+          "If an account exists for " + email.trim() + ", a 6-digit OTP has been sent. Please check your inbox."
         );
       } else if (data.demoOtp) {
         setInfo(
@@ -61,7 +58,7 @@ const ForgotPassword = () => {
         );
       } else {
         setInfo(
-          "A 6-digit verification code has been dispatched. Please enter the OTP to reset your password."
+          "If an account exists for that email, a 6-digit verification code has been dispatched."
         );
       }
       setStep(2);
@@ -90,13 +87,15 @@ const ForgotPassword = () => {
     try {
       const res = await fetch("/api/auth/verify-otp", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), otp: otp.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || !data.resetToken) {
         throw new Error(data.message || "OTP verification failed");
       }
+      setResetToken(data.resetToken);
       setInfo("");
       setErrors({});
       setStep(3);
@@ -107,7 +106,7 @@ const ForgotPassword = () => {
     }
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
     if (!password) {
@@ -125,8 +124,10 @@ const ForgotPassword = () => {
       return;
     }
 
+    setLoading(true);
     try {
-      resetPassword(email.trim(), password);
+      await resetPassword(email.trim(), resetToken, password);
+      setResetToken("");
       setInfo("Your password has been reset successfully. Please sign in with your new password.");
       setStep(4);
       setTimeout(() => {
@@ -134,6 +135,8 @@ const ForgotPassword = () => {
       }, 2000);
     } catch (err) {
       setErrors({ form: err.message });
+    } finally {
+      setLoading(false);
     }
   };
 
